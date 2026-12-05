@@ -1,0 +1,466 @@
+{
+  "provider": {
+    "name": "Simulator Network",
+    "type": "simulator"
+  },
+  "stations": [
+    {
+      "name": "Demo Hub Connaught Place",
+      "address": "Block A, Connaught Place",
+      "city": "New Delhi",
+      "state": "Delhi",
+      "pincode": "110001",
+      "latitude": 28.6315,
+      "longitude": 77.2167,
+      "operator_name": "DemoCharge",
+      "amenities": ["cafe", "restroom", "wifi"],
+      "chargers": [
+        {
+          "external_id": "DEL-CP-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "CHADEMO", "power_kw": 50, "vehicle_class": "car" }
+          ]
+        },
+        {
+          "external_id": "DEL-CP-002",
+          "max_power_kw": 7.4,
+          "connectors": [
+            { "number": 1, "type": "TYPE2", "power_kw": 7.4, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Saket Select",
+      "address": "District Centre, Saket",
+      "city": "New Delhi",
+      "state": "Delhi",
+      "pincode": "110017",
+      "latitude": 28.5286,
+      "longitude": 77.2193,
+      "operator_name": "DemoCharge",
+      "amenities": ["mall", "parking", "restroom"],
+      "chargers": [
+        {
+          "external_id": "DEL-SK-001",
+          "max_power_kw": 120,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" }
+          ]
+        },
+        {
+          "external_id": "DEL-SK-002",
+          "max_power_kw": 3.3,
+          "connectors": [
+            { "number": 1, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Dwarka Sector 12",
+      "address": "Plot 8, Sector 12, Dwarka",
+      "city": "New Delhi",
+      "state": "Delhi",
+      "pincode": "110075",
+      "latitude": 28.5921,
+      "longitude": 77.0460,
+      "operator_name": "VoltIndia Demo",
+      "amenities": ["metro", "parking"],
+      "chargers": [
+        {
+          "external_id": "DEL-DW-001",
+          "max_power_kw": 30,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 30, "vehicle_class": "car" }
+          ]
+        },
+        {
+          "external_id": "DEL-DW-002",
+          "max_power_kw": 6.6,
+          "connectors": [
+            { "number": 1, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" },
+            { "number": 2, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Noida Sector 18",
+      "address": "GIP Complex, Sector 18",
+      "city": "Noida",
+      "state": "Uttar Pradesh",
+      "pincode": "201301",
+      "latitude": 28.5679,
+      "longitude": 77.3260,
+      "operator_name": "DemoCharge",
+      "amenities": ["mall", "cafe", "restroom"],
+      "chargers": [
+        {
+          "external_id": "NOI-S18-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 22, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Noida Electronic City",
+      "address": "Sector 62, NH-9",
+      "city": "Noida",
+      "state": "Uttar Pradesh",
+      "pincode": "201309",
+      "latitude": 28.6279,
+      "longitude": 77.3649,
+      "operator_name": "GridPulse Demo",
+      "amenities": ["cafe", "wifi"],
+      "chargers": [
+        {
+          "external_id": "NOI-S62-001",
+          "max_power_kw": 50,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 50, "vehicle_class": "car" },
+            { "number": 2, "type": "GBT", "power_kw": 50, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub CyberHub",
+      "address": "DLF Cyber City, Phase 2",
+      "city": "Gurugram",
+      "state": "Haryana",
+      "pincode": "122002",
+      "latitude": 28.4950,
+      "longitude": 77.0895,
+      "operator_name": "DemoCharge",
+      "amenities": ["cafe", "restaurant", "restroom", "valet"],
+      "chargers": [
+        {
+          "external_id": "GGN-CYB-001",
+          "max_power_kw": 120,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" }
+          ]
+        },
+        {
+          "external_id": "GGN-CYB-002",
+          "max_power_kw": 7.4,
+          "connectors": [
+            { "number": 1, "type": "TYPE2", "power_kw": 7.4, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Sohna Road Plaza",
+      "address": "Sector 49, Sohna Road",
+      "city": "Gurugram",
+      "state": "Haryana",
+      "pincode": "122018",
+      "latitude": 28.4143,
+      "longitude": 77.0419,
+      "operator_name": "VoltIndia Demo",
+      "amenities": ["parking", "restroom"],
+      "chargers": [
+        {
+          "external_id": "GGN-SR-001",
+          "max_power_kw": 30,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 30, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Yamuna Expressway Point",
+      "address": "NH-19, Near Vrindavan Cut",
+      "city": "Mathura",
+      "state": "Uttar Pradesh",
+      "pincode": "281004",
+      "latitude": 27.4924,
+      "longitude": 77.6737,
+      "operator_name": "HighwayCharge Demo",
+      "amenities": ["dhaba", "restroom", "air"],
+      "chargers": [
+        {
+          "external_id": "MTR-NH19-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "CHADEMO", "power_kw": 50, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Mathura Junction",
+      "address": "Station Road, Civil Lines",
+      "city": "Mathura",
+      "state": "Uttar Pradesh",
+      "pincode": "281001",
+      "latitude": 27.4793,
+      "longitude": 77.6730,
+      "operator_name": "VoltIndia Demo",
+      "amenities": ["parking", "tea_stall"],
+      "chargers": [
+        {
+          "external_id": "MTR-JNC-001",
+          "max_power_kw": 9.9,
+          "connectors": [
+            { "number": 1, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" },
+            { "number": 2, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" },
+            { "number": 3, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Taj East Gate",
+      "address": "Fatehabad Road, Tajganj",
+      "city": "Agra",
+      "state": "Uttar Pradesh",
+      "pincode": "282001",
+      "latitude": 27.1620,
+      "longitude": 78.0558,
+      "operator_name": "HighwayCharge Demo",
+      "amenities": ["parking", "restroom", "cafe"],
+      "chargers": [
+        {
+          "external_id": "AGR-TG-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 7.4, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Sanjay Place",
+      "address": "Block C, Sanjay Place",
+      "city": "Agra",
+      "state": "Uttar Pradesh",
+      "pincode": "282002",
+      "latitude": 27.1997,
+      "longitude": 78.0056,
+      "operator_name": "DemoCharge",
+      "amenities": ["parking", "cafe"],
+      "chargers": [
+        {
+          "external_id": "AGR-SP-001",
+          "max_power_kw": 30,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 30, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Indiranagar 100ft",
+      "address": "100 Feet Road, HAL 2nd Stage",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pincode": "560038",
+      "latitude": 12.9784,
+      "longitude": 77.6408,
+      "operator_name": "DemoCharge",
+      "amenities": ["cafe", "wifi", "restroom"],
+      "chargers": [
+        {
+          "external_id": "BLR-IND-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 22, "vehicle_class": "car" }
+          ]
+        },
+        {
+          "external_id": "BLR-IND-002",
+          "max_power_kw": 3.3,
+          "connectors": [
+            { "number": 1, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Koramangala 4th Block",
+      "address": "80 Feet Road, Koramangala",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pincode": "560034",
+      "latitude": 12.9352,
+      "longitude": 77.6245,
+      "operator_name": "GridPulse Demo",
+      "amenities": ["cafe", "parking"],
+      "chargers": [
+        {
+          "external_id": "BLR-KOR-001",
+          "max_power_kw": 120,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Whitefield ITPL",
+      "address": "ITPL Main Road, Whitefield",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pincode": "560066",
+      "latitude": 12.9850,
+      "longitude": 77.7366,
+      "operator_name": "VoltIndia Demo",
+      "amenities": ["food_court", "restroom", "wifi"],
+      "chargers": [
+        {
+          "external_id": "BLR-WF-001",
+          "max_power_kw": 50,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 50, "vehicle_class": "car" },
+            { "number": 2, "type": "CHADEMO", "power_kw": 50, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub BKC Maker Maxity",
+      "address": "Bandra Kurla Complex, Bandra East",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pincode": "400051",
+      "latitude": 19.0607,
+      "longitude": 72.8634,
+      "operator_name": "DemoCharge",
+      "amenities": ["valet", "cafe", "restroom"],
+      "chargers": [
+        {
+          "external_id": "MUM-BKC-001",
+          "max_power_kw": 120,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Lower Parel Palladium",
+      "address": "Senapati Bapat Marg, Lower Parel",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pincode": "400013",
+      "latitude": 18.9949,
+      "longitude": 72.8247,
+      "operator_name": "GridPulse Demo",
+      "amenities": ["mall", "parking", "restroom"],
+      "chargers": [
+        {
+          "external_id": "MUM-LP-001",
+          "max_power_kw": 30,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 30, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 7.4, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Andheri West",
+      "address": "Link Road, Andheri West",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pincode": "400053",
+      "latitude": 19.1364,
+      "longitude": 72.8296,
+      "operator_name": "VoltIndia Demo",
+      "amenities": ["parking", "cafe"],
+      "chargers": [
+        {
+          "external_id": "MUM-AND-001",
+          "max_power_kw": 25.3,
+          "connectors": [
+            { "number": 1, "type": "TYPE2", "power_kw": 22, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub Hinjewadi Phase 1",
+      "address": "Rajiv Gandhi Infotech Park, Hinjewadi",
+      "city": "Pune",
+      "state": "Maharashtra",
+      "pincode": "411057",
+      "latitude": 18.5913,
+      "longitude": 73.7389,
+      "operator_name": "DemoCharge",
+      "amenities": ["cafe", "wifi", "restroom"],
+      "chargers": [
+        {
+          "external_id": "PUN-HIN-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub MI Road",
+      "address": "Mirza Ismail Road, Panch Batti",
+      "city": "Jaipur",
+      "state": "Rajasthan",
+      "pincode": "302001",
+      "latitude": 26.9154,
+      "longitude": 75.8148,
+      "operator_name": "HighwayCharge Demo",
+      "amenities": ["cafe", "parking", "restroom"],
+      "chargers": [
+        {
+          "external_id": "JAI-MI-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "TYPE1", "power_kw": 7.4, "vehicle_class": "car" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo Hub HITEC City",
+      "address": "Madhapur, HITEC City",
+      "city": "Hyderabad",
+      "state": "Telangana",
+      "pincode": "500081",
+      "latitude": 17.4435,
+      "longitude": 78.3772,
+      "operator_name": "GridPulse Demo",
+      "amenities": ["food_court", "wifi", "restroom"],
+      "chargers": [
+        {
+          "external_id": "HYD-HTC-001",
+          "max_power_kw": 60,
+          "connectors": [
+            { "number": 1, "type": "CCS2", "power_kw": 60, "vehicle_class": "car" },
+            { "number": 2, "type": "GBT", "power_kw": 50, "vehicle_class": "car" },
+            { "number": 3, "type": "TYPE2", "power_kw": 3.3, "vehicle_class": "two_three_wheeler" }
+          ]
+        }
+      ]
+    }
+  ]
+}
+

@@ -8,11 +8,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/auth"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/chargers"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/config"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/httpx"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/stations"
 )
 
-func NewRouter(cfg *config.Config, db *pgxpool.Pool) *gin.Engine {
+func NewRouter(cfg *config.Config, db *pgxpool.Pool, chargerSvc *chargers.Service) *gin.Engine {
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -20,6 +23,27 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool) *gin.Engine {
 	r.Use(httpx.RequestID(), gin.Logger(), gin.Recovery())
 
 	r.GET("/health", healthHandler(db))
+
+	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.JWTTTL)
+	authHandler := auth.NewHandler(auth.NewService(auth.NewRepository(db), tokens))
+	stationHandler := stations.NewHandler(stations.NewService(stations.NewRepository(db)))
+
+	if chargerSvc == nil {
+		chargerSvc = chargers.NewService(chargers.NewRepository(db), nil)
+	}
+	chargerHandler := chargers.NewHandler(chargerSvc)
+
+	v1 := r.Group("/api/v1")
+	v1.POST("/auth/signup", authHandler.Signup)
+	v1.POST("/auth/login", authHandler.Login)
+	v1.GET("/stations", stationHandler.Search)
+	v1.GET("/stations/:id", stationHandler.Get)
+	v1.GET("/chargers/:id", chargerHandler.Get)
+
+	protected := v1.Group("")
+	protected.Use(auth.RequireAuth(tokens))
+	protected.GET("/me", authHandler.Me)
+
 	return r
 }
 

@@ -7,12 +7,22 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/chargers"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/config"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/database"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/events"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/jobs"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/ocpp"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/server"
+)
+
+const (
+	offlineCheckInterval = 30 * time.Second
+	chargerStaleAfter    = 90 * time.Second
 )
 
 func main() {
@@ -39,28 +49,64 @@ func run() error {
 	}
 	defer pool.Close()
 
+	bus := events.NewBus()
+	chargerSvc := chargers.NewService(chargers.NewRepository(pool), bus)
+	registry := ocpp.NewRegistry()
+	ocppSrv := ocpp.NewServer(ocpp.ServerConfig{
+		Chargers:     chargerSvc,
+		Bus:          bus,
+		Registry:     registry,
+		MessageLog:   ocpp.NewMessageRepository(pool),
+		SharedSecret: cfg.OCPPSharedSecret,
+		Port:         cfg.OCPPPort,
+	})
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.NewRouter(cfg, pool),
+		Handler:           server.NewRouter(cfg, pool, chargerSvc),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	errCh := make(chan error, 1)
+	errCh := make(chan error, 2)
+	var wg sync.WaitGroup
+
+	wg.Add(1)
 	go func() {
-		slog.Info("server starting", "port", cfg.Port)
+		defer wg.Done()
+		slog.Info("http server starting", "port", cfg.Port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 	}()
 
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := ocppSrv.Run(ctx); err != nil {
+			errCh <- err
+		}
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		jobs.RunOfflineDetector(ctx, chargerSvc, offlineCheckInterval, chargerStaleAfter)
+	}()
+
+	var runErr error
 	select {
-	case err := <-errCh:
-		return err
+	case runErr = <-errCh:
+		stop()
 	case <-ctx.Done():
 		slog.Info("shutting down")
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	if err := srv.Shutdown(shutdownCtx); err != nil && runErr == nil {
+		runErr = err
+	}
+
+	wg.Wait()
+	return runErr
 }
