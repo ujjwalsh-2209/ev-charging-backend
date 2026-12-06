@@ -1,25 +1,32 @@
 # EV Charging Backend
 
-A Go backend for an all-in-one EV charging platform for India. One API to find charging stations from different operators and see their **live connector status**, with simulated chargers that connect over **OCPP 1.6J**.
+A Go backend for an all-in-one EV charging platform for India. Search charging stations and see **live connector status**, with simulated chargers that connect over **OCPP 1.6J**.
 
-> **Status: work in progress.** Stages 1 to 4 are the current scope (see the [roadmap](#roadmap)). Sessions, billing, wallet and UPI payments come next.
+![Architecture after stages 1 to 4](docs/architecture.png)
+
+> **Status:** work in progress, built in public one stage at a time. Stages 1 to 4 are done. Sessions, billing, wallet and UPI payments come next (see the [roadmap](#roadmap)).
 >
-> **Everything external is simulated.** Chargers are simulated (they speak OCPP 1.6J over WebSocket), station data is fake, and no real chargers or real money are involved.
+> **Everything external is simulated.** Chargers are simulated (they speak real OCPP 1.6J over WebSocket), station data is fake, and no real chargers or real money are involved.
+
+## Contents
+
+[Why](#why-this-project) · [Features](#features-stages-1-to-4) · [Architecture](#architecture) · [Quick start](#quick-start) · [API](#api) · [OCPP](#ocpp-support) · [Design choices](#design-choices) · [Limitations](#known-limitations) · [Roadmap](#roadmap)
 
 ## Why this project
 
 EV drivers in India often need a separate app for each charging network. This project explores the backend of one app that lists chargers from many operators and shows their live status in one place.
 
-The backend is built around a `ChargerProvider` interface and an OCPP gateway. A new charger source can be added without changing the rest of the system. Today the source is a simulator. Real operators could be added later, either by pointing their chargers at the gateway or by writing an adapter for a partner API.
+The backend is built around a `ChargerProvider` interface and an OCPP gateway, so a new charger source can be added without changing the rest of the system. Today the source is a simulator. Real operators could be added later, either by pointing their chargers at the gateway or by writing an adapter for a partner API.
 
-## What works in Stages 1 to 4
+## Features (stages 1 to 4)
 
 - **Foundation:** configuration from environment variables, PostgreSQL in Docker, SQL migrations, structured JSON logs, health check, graceful shutdown
 - **Auth:** signup and login with bcrypt, JWT access tokens, protected routes, user and admin roles
-- **Stations:** stations, chargers and connectors with fake seed data (several Indian cities, including two- and three-wheeler connectors), near-me search by location, radius and connector type
-- **Live status:** an OCPP 1.6J gateway receives BootNotification, Heartbeat and StatusNotification from chargers and keeps connector status up to date, with a status history
+- **Stations:** stations, chargers and connectors with fake seed data (several Indian cities, including two- and three-wheeler connectors); near-me search by location, radius and connector type
+- **Live status:** an OCPP 1.6J gateway receives BootNotification, Heartbeat and StatusNotification and keeps connector status up to date, with a status history
 - **Simulator:** a program that runs many fake chargers, plugs and unplugs cars, injects faults and goes offline
 - **Offline detection:** chargers that stop sending heartbeats are marked offline automatically
+- **Out-of-order safe:** a status update is applied only if it is newer than the stored one
 
 ## Architecture
 
@@ -43,81 +50,16 @@ The backend is built around a `ChargerProvider` interface and an OCPP gateway. A
                  several fake chargers, each its own goroutine
 ```
 
-How a status update travels:
+How a live status update travels:
 
 ```
 simulated charger --StatusNotification--> OCPP gateway --> chargers service
-      --> PostgreSQL (connector status + history) --> visible in GET /api/v1/stations/:id
+      --> PostgreSQL (connector status + history) --> GET /api/v1/stations/{id}
 ```
 
-Each feature follows the same layers: **handler** (HTTP) -> **service** (business rules) -> **repository** (SQL). Handlers never run SQL, and repositories never hold business rules.
+Every feature follows the same layers: **handler** (HTTP) -> **service** (business rules) -> **repository** (SQL). Handlers never run SQL, and repositories never hold business rules.
 
-### Design choices
-
-- **Provider interface.** The rest of the system never knows OCPP exists. Only the gateway and its mapper do.
-- **Out-of-order safe.** A status update is applied only if it is newer than the stored one.
-- **Pool or transaction.** Repositories take a small `DBTX` interface, so the same code runs inside or outside a transaction.
-- **Database enforces rules.** `CHECK`, `UNIQUE` and foreign key constraints protect the data even if the code has a bug.
-- **Graceful shutdown.** In-flight requests and connections are closed cleanly on exit.
-
-## Connector statuses
-
-Statuses follow OCPP 1.6.
-
-| Status | Meaning |
-|---|---|
-| `available` | Free, no car connected |
-| `preparing` | Car plugged in, charging not started |
-| `charging` | Energy is flowing |
-| `suspended_ev` / `suspended_evse` | Paused by the car or by the charger |
-| `finishing` | Session ended, cable still connected |
-| `reserved` | Held for a user |
-| `unavailable` | Out of service (also used when a charger goes offline) |
-| `faulted` | Error reported by the charger |
-
-## OCPP messages handled
-
-| Message from charger | What the backend does |
-|---|---|
-| BootNotification | Marks the charger online and sets the heartbeat interval; rejects unknown chargers |
-| Heartbeat | Updates the last-seen time |
-| StatusNotification | Maps the OCPP status and updates the connector, keeping a history |
-
-Every message is also logged to the `ocpp_messages` table for debugging.
-
-## API
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/health` | none | Service and database health |
-| POST | `/api/v1/auth/signup` | none | Create an account |
-| POST | `/api/v1/auth/login` | none | Log in and receive a JWT |
-| GET | `/api/v1/me` | user | Current user |
-| GET | `/api/v1/stations` | none | Search near a location |
-| GET | `/api/v1/stations/{id}` | none | Station with chargers and live connector status |
-
-Station search parameters: `lat` and `lng` (required), `radius_km` (default 10, max 100), `connector_type` (`CCS2`, `TYPE2`, `CHADEMO`, `GBT`, `TYPE1`), `limit` (default 20, max 50).
-
-Errors use one shape:
-
-```json
-{ "error": { "code": "INVALID_REQUEST", "message": "...", "request_id": "..." } }
-```
-
-## Tech stack
-
-| Area | Choice |
-|---|---|
-| Language | Go |
-| HTTP framework | Gin |
-| Database | PostgreSQL 16 with pgx (plain SQL) |
-| Migrations | golang-migrate |
-| OCPP | ocpp-go (OCPP 1.6J) |
-| Auth | JWT (golang-jwt), bcrypt |
-| Containers | Docker, Docker Compose |
-| Logging | `log/slog` (structured JSON) |
-
-## Project structure
+### Project structure
 
 ```
 .
@@ -144,7 +86,7 @@ Errors use one shape:
 └── .env.example
 ```
 
-## Getting started
+## Quick start
 
 ### Prerequisites
 
@@ -166,7 +108,7 @@ git clone https://github.com/ujjwalsh-2209/ev-charging-backend.git
 cd ev-charging-backend
 
 cp .env.example .env
-# edit .env: choose a local DB password and a JWT secret (openssl rand -hex 32)
+# edit .env: choose a local DB password and secrets (openssl rand -hex 32)
 
 make up            # start PostgreSQL in Docker
 make migrate-up    # create the tables
@@ -237,16 +179,88 @@ Settings come from environment variables (loaded from `.env` in development). Ne
 
 To reset the database completely (this deletes all data): `docker compose down -v`.
 
+## API
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/health` | none | Service and database health |
+| POST | `/api/v1/auth/signup` | none | Create an account |
+| POST | `/api/v1/auth/login` | none | Log in and receive a JWT |
+| GET | `/api/v1/me` | user | Current user |
+| GET | `/api/v1/stations` | none | Search near a location |
+| GET | `/api/v1/stations/{id}` | none | Station with chargers and live connector status |
+
+Station search parameters: `lat` and `lng` (required), `radius_km` (default 10, max 100), `connector_type` (`CCS2`, `TYPE2`, `CHADEMO`, `GBT`, `TYPE1`), `limit` (default 20, max 50).
+
+Errors use one shape:
+
+```json
+{ "error": { "code": "INVALID_REQUEST", "message": "...", "request_id": "..." } }
+```
+
+## OCPP support
+
+Protocol: OCPP 1.6J over WebSocket. Every message is also logged to the `ocpp_messages` table for debugging.
+
+| Message from charger | What the backend does |
+|---|---|
+| BootNotification | Marks the charger online and sets the heartbeat interval; rejects unknown chargers |
+| Heartbeat | Updates the last-seen time |
+| StatusNotification | Maps the OCPP status and updates the connector, keeping a history |
+
+Connector statuses follow OCPP 1.6:
+
+| Status | Meaning |
+|---|---|
+| `available` | Free, no car connected |
+| `preparing` | Car plugged in, charging not started |
+| `charging` | Energy is flowing |
+| `suspended_ev` / `suspended_evse` | Paused by the car or by the charger |
+| `finishing` | Session ended, cable still connected |
+| `reserved` | Held for a user |
+| `unavailable` | Out of service (also used when a charger goes offline) |
+| `faulted` | Error reported by the charger |
+
+## Design choices
+
+- **Provider interface.** The rest of the system never knows OCPP exists. Only the gateway and its mapper do.
+- **Out-of-order safe.** A status update is applied only if it is newer than the stored one.
+- **Pool or transaction.** Repositories take a small `DBTX` interface, so the same code runs inside or outside a transaction.
+- **Database enforces rules.** `CHECK`, `UNIQUE` and foreign key constraints protect the data even if the code has a bug.
+- **Idempotent seeding.** The seed script uses upserts, so running it again creates no duplicates.
+- **Graceful shutdown.** In-flight requests and connections are closed cleanly on exit.
+
+## Tech stack
+
+| Area | Choice |
+|---|---|
+| Language | Go |
+| HTTP framework | Gin |
+| Database | PostgreSQL 16 with pgx (plain SQL) |
+| Migrations | golang-migrate |
+| OCPP | ocpp-go (OCPP 1.6J) |
+| Auth | JWT (golang-jwt), bcrypt |
+| Containers | Docker, Docker Compose |
+| Logging | `log/slog` (structured JSON) |
+
 ## Tests
 
-`make test` runs the unit tests, including JWT handling, the bounding-box maths used by station search, and the OCPP status mapper. Run with `go test -race ./...` to check for data races.
+`make test` runs the unit tests, including JWT handling, the bounding-box maths used by station search, and the OCPP status mapper. Run `go test -race ./...` to check for data races.
+
+## Known limitations
+
+- The OCPP gateway runs inside the API process. Splitting it into its own service is planned.
+- The event bus and connected-charger registry are in memory, so they work for a single instance only. Redis is planned for multiple instances.
+- Charger authentication uses a shared development secret, not per-charger credentials.
+- No charging sessions, billing, wallet or payments yet.
+- No CI pipeline or integration tests yet.
 
 ## Roadmap
 
-- [ ] **Stage 1:** Foundation: config, Postgres in Docker, migrations, `/health`
-- [ ] **Stage 2:** Auth: signup, login, JWT, roles
-- [ ] **Stage 3:** Stations, chargers, connectors, fake seed data, near-me search
-- [ ] **Stage 4:** Provider layer, OCPP gateway, charger simulator, live status
+- [x] **Stage 1:** Foundation: config, Postgres in Docker, migrations, `/health`
+- [x] **Stage 2:** Auth: signup, login, JWT, roles
+- [x] **Stage 3:** Stations, chargers, connectors, fake seed data, near-me search
+- [x] **Stage 4:** Provider layer, OCPP gateway, charger simulator, live status
 - [ ] **Stage 5:** Charging sessions, tariffs, billing, invoices
 - [ ] **Stage 6:** Wallet ledger, UPI top-up with signed webhooks (test mode)
 - [ ] **Stage 7:** Live updates (SSE), background jobs, Redis, rate limiting
@@ -257,7 +271,7 @@ To reset the database completely (this deletes all data): `docker compose down -
 | Part | In this project |
 |---|---|
 | Station locations and details | Fake seed data |
-| Chargers | Simulated, using OCPP 1.6J |
+| Chargers | Simulated, speaking real OCPP 1.6J |
 | Payments, wallet, billing | Not built yet; will be simulated when added |
 
 ## About
