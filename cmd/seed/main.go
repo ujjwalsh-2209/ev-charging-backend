@@ -151,11 +151,51 @@ func run() error {
 				}
 			}
 		}
+
+		if err := seedDefaultTariff(ctx, tx); err != nil {
+			return err
+		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	slog.Info("seed complete", "stations", len(sf.Stations))
+	return nil
+}
+
+const defaultTariffName = "Default demo tariff"
+
+// seedDefaultTariff makes the demo runnable without manual SQL. The name is
+// unique, so running the seed again updates the same tariff and replaces its rules.
+func seedDefaultTariff(ctx context.Context, tx pgx.Tx) error {
+	var tariffID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO tariffs (name, scope, default_price_per_kwh_paise, service_fee_paise,
+		                     idle_fee_per_min_paise, idle_grace_min, gst_percent)
+		VALUES ($1, 'global', 1800, 0, 0, 0, 18)
+		ON CONFLICT (name) DO UPDATE SET
+		    scope = 'global',
+		    default_price_per_kwh_paise = EXCLUDED.default_price_per_kwh_paise,
+		    service_fee_paise = EXCLUDED.service_fee_paise,
+		    idle_fee_per_min_paise = EXCLUDED.idle_fee_per_min_paise,
+		    idle_grace_min = EXCLUDED.idle_grace_min,
+		    gst_percent = EXCLUDED.gst_percent
+		RETURNING id`, defaultTariffName,
+	).Scan(&tariffID); err != nil {
+		return fmt.Errorf("upsert default tariff: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM tariff_rules WHERE tariff_id = $1`, tariffID); err != nil {
+		return fmt.Errorf("clear tariff rules: %w", err)
+	}
+	// 22:00 to 06:00 IST is cheaper (Rs 14/kWh instead of Rs 18/kWh).
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO tariff_rules (tariff_id, start_minute, end_minute, price_per_kwh_paise)
+		VALUES ($1, $2, $3, $4)`,
+		tariffID, 22*60, 6*60, 1400,
+	); err != nil {
+		return fmt.Errorf("insert night tariff rule: %w", err)
+	}
 	return nil
 }

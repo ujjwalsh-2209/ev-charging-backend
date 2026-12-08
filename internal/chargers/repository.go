@@ -30,7 +30,9 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-func (r *Repository) MarkOnline(ctx context.Context, externalID string, at time.Time) (int64, error) {
+// SetOnline is used by both BootNotification and Heartbeat: both prove the
+// charger is alive, so both update the same columns.
+func (r *Repository) SetOnline(ctx context.Context, externalID string, at time.Time) (int64, error) {
 	var id int64
 	err := r.pool.QueryRow(ctx, `
 		UPDATE chargers
@@ -43,25 +45,7 @@ func (r *Repository) MarkOnline(ctx context.Context, externalID string, at time.
 		return 0, ErrChargerNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("mark charger online: %w", err)
-	}
-	return id, nil
-}
-
-func (r *Repository) UpdateHeartbeat(ctx context.Context, externalID string, at time.Time) (int64, error) {
-	var id int64
-	err := r.pool.QueryRow(ctx, `
-		UPDATE chargers
-		SET status = $2, last_heartbeat_at = $3, updated_at = now()
-		WHERE external_id = $1
-		RETURNING id`,
-		externalID, ChargerStatusOnline, at,
-	).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrChargerNotFound
-	}
-	if err != nil {
-		return 0, fmt.Errorf("update heartbeat: %w", err)
+		return 0, fmt.Errorf("set charger online: %w", err)
 	}
 	return id, nil
 }
@@ -153,6 +137,7 @@ func (r *Repository) MarkStaleOffline(ctx context.Context, olderThan time.Time) 
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		rows.Close()
 		if len(ids) == 0 {
 			return nil
 		}

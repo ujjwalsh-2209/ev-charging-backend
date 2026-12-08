@@ -8,8 +8,7 @@ import (
 )
 
 type ChargerStore interface {
-	MarkOnline(ctx context.Context, externalID string, at time.Time) (int64, error)
-	UpdateHeartbeat(ctx context.Context, externalID string, at time.Time) (int64, error)
+	SetOnline(ctx context.Context, externalID string, at time.Time) (int64, error)
 	UpdateConnectorStatus(ctx context.Context, externalID string, connectorNumber int, status, errorCode string, at time.Time) (bool, error)
 	MarkStaleOffline(ctx context.Context, olderThan time.Time) ([]OfflineCharger, error)
 	GetByID(ctx context.Context, id int64) (*Charger, error)
@@ -25,7 +24,7 @@ func NewService(repo ChargerStore, bus *events.Bus) *Service {
 }
 
 func (s *Service) ChargerBooted(ctx context.Context, externalID string, at time.Time) error {
-	if _, err := s.repo.MarkOnline(ctx, externalID, at); err != nil {
+	if _, err := s.repo.SetOnline(ctx, externalID, at); err != nil {
 		return err
 	}
 	if s.bus != nil {
@@ -39,7 +38,7 @@ func (s *Service) ChargerBooted(ctx context.Context, externalID string, at time.
 }
 
 func (s *Service) Heartbeat(ctx context.Context, externalID string, at time.Time) error {
-	_, err := s.repo.UpdateHeartbeat(ctx, externalID, at)
+	_, err := s.repo.SetOnline(ctx, externalID, at)
 	return err
 }
 

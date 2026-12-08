@@ -31,8 +31,8 @@ type ChargerLifecycle interface {
 // TransactionHandler is implemented by the sessions service in stage 5.
 type TransactionHandler interface {
 	Authorize(ctx context.Context, chargerExt, idTag string) (bool, error)
-	StartTransaction(ctx context.Context, chargerExt string, connector int, idTag string, meterStartWh int, at time.Time) (int, bool, error)
-	StopTransaction(ctx context.Context, chargerExt string, txID int, meterStopWh int, reason string, at time.Time) error
+	StartTransaction(ctx context.Context, chargerExt string, connector int, idTag string, meterStartWh int64, at time.Time) (int, bool, error)
+	StopTransaction(ctx context.Context, chargerExt string, txID int, meterStopWh int64, reason string, at time.Time) error
 }
 
 type coreHandler struct {
@@ -139,7 +139,7 @@ func (h *coreHandler) OnStartTransaction(cpID string, req *core.StartTransaction
 	ctx, cancel := context.WithTimeout(context.Background(), handlerTimeout)
 	defer cancel()
 
-	txID, ok, err := h.txHandler.StartTransaction(ctx, cpID, req.ConnectorId, req.IdTag, req.MeterStart, at)
+	txID, ok, err := h.txHandler.StartTransaction(ctx, cpID, req.ConnectorId, req.IdTag, int64(req.MeterStart), at)
 	if err != nil {
 		slog.Error("start transaction failed", "charger_id", cpID, "connector", req.ConnectorId, "error", err)
 		return nil, err
@@ -166,7 +166,7 @@ func (h *coreHandler) OnStopTransaction(cpID string, req *core.StopTransactionRe
 	ctx, cancel := context.WithTimeout(context.Background(), handlerTimeout)
 	defer cancel()
 
-	if err := h.txHandler.StopTransaction(ctx, cpID, req.TransactionId, req.MeterStop, string(req.Reason), at); err != nil {
+	if err := h.txHandler.StopTransaction(ctx, cpID, req.TransactionId, int64(req.MeterStop), string(req.Reason), at); err != nil {
 		slog.Error("stop transaction failed", "charger_id", cpID, "tx_id", req.TransactionId, "error", err)
 		return nil, err
 	}

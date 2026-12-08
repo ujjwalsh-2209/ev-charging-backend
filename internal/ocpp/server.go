@@ -43,6 +43,8 @@ type Server struct {
 	sharedSecret string
 	port         int
 	logCh        chan logEntry
+	logDone      chan struct{}
+	handler      *coreHandler
 }
 
 type ServerConfig struct {
@@ -67,6 +69,7 @@ func NewServer(cfg ServerConfig) *Server {
 		sharedSecret: cfg.SharedSecret,
 		port:         cfg.Port,
 		logCh:        make(chan logEntry, logQueueSize),
+		logDone:      make(chan struct{}),
 	}
 
 	if s.sharedSecret != "" {
@@ -104,9 +107,16 @@ func NewServer(cfg ServerConfig) *Server {
 		txHandler: cfg.TxHandler,
 		logFn:     s.enqueueLog,
 	}
+	s.handler = handler
 	cs.SetCoreHandler(handler)
 
 	return s
+}
+
+// SetTransactionHandler wires the sessions service after the OCPP server is
+// created (sessions needs the server as its provider, so construction is circular).
+func (s *Server) SetTransactionHandler(h TransactionHandler) {
+	s.handler.txHandler = h
 }
 
 func (s *Server) Name() string {
@@ -142,12 +152,13 @@ func (s *Server) Run(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		slog.Info("stopping ocpp gateway")
+		close(s.logDone)
 		s.cs.Stop()
 		<-startDone
 	case <-startDone:
+		close(s.logDone)
 	}
 
-	close(s.logCh)
 	wg.Wait()
 	return nil
 }
@@ -255,6 +266,8 @@ func (s *Server) enqueueLog(chargerExt, direction, action string, payload any) {
 		payload:    marshalPayload(payload),
 	}
 	select {
+	case <-s.logDone:
+		return // shutting down
 	case s.logCh <- entry:
 	default:
 		slog.Warn("ocpp message log queue full, dropping entry", "charger_id", chargerExt, "action", action)
@@ -262,11 +275,16 @@ func (s *Server) enqueueLog(chargerExt, direction, action string, payload any) {
 }
 
 func (s *Server) drainLogs() {
-	for entry := range s.logCh {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		if err := s.msgLog.Insert(ctx, entry.chargerExt, entry.direction, entry.action, entry.payload); err != nil {
-			slog.Warn("persist ocpp message failed", "charger_id", entry.chargerExt, "action", entry.action, "error", err)
+	for {
+		select {
+		case <-s.logDone:
+			return
+		case entry := <-s.logCh:
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			if err := s.msgLog.Insert(ctx, entry.chargerExt, entry.direction, entry.action, entry.payload); err != nil {
+				slog.Warn("persist ocpp message failed", "charger_id", entry.chargerExt, "action", entry.action, "error", err)
+			}
+			cancel()
 		}
-		cancel()
 	}
 }

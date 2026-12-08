@@ -1,0 +1,6 @@
+DROP TABLE IF EXISTS invoices;
+DROP SEQUENCE IF EXISTS invoice_seq;
+DROP TABLE IF EXISTS meter_values;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS tariff_rules;
+DROP TABLE IF EXISTS tariffs;

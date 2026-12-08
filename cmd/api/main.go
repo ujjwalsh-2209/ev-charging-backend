@@ -15,9 +15,12 @@ import (
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/config"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/database"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/events"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/invoices"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/jobs"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/ocpp"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/server"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/sessions"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/tariffs"
 )
 
 const (
@@ -61,9 +64,21 @@ func run() error {
 		Port:         cfg.OCPPPort,
 	})
 
+	sessionSvc := sessions.NewService(sessions.ServiceConfig{
+		Pool:      pool,
+		Wallet:    sessions.NoopWallet{},
+		Tariffs:   tariffs.NewRepository(pool),
+		Provider:  ocppSrv,
+		HoldPaise: cfg.SessionHoldPaise,
+	})
+	ocppSrv.SetTransactionHandler(sessionSvc)
+
+	sessionHandler := sessions.NewHandler(sessionSvc)
+	invoiceHandler := invoices.NewHandler(invoices.NewService(invoices.NewRepository(pool)))
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.NewRouter(cfg, pool, chargerSvc),
+		Handler:           server.NewRouter(cfg, pool, chargerSvc, sessionHandler, invoiceHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -91,6 +106,13 @@ func run() error {
 	go func() {
 		defer wg.Done()
 		jobs.RunOfflineDetector(ctx, chargerSvc, offlineCheckInterval, chargerStaleAfter)
+	}()
+
+	meterEvents := bus.Subscribe(256)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sessionSvc.RunConsumer(ctx, meterEvents)
 	}()
 
 	var runErr error

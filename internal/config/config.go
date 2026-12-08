@@ -24,6 +24,7 @@ type Config struct {
 	JWTTTL           time.Duration
 	OCPPPort         int
 	OCPPSharedSecret string
+	SessionHoldPaise int64
 }
 
 func Load() (*Config, error) {
@@ -39,6 +40,11 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("OCPP_PORT must be a valid port number")
 	}
 
+	holdPaise, err := strconv.ParseInt(getEnv("SESSION_HOLD_PAISE", "20000"), 10, 64)
+	if err != nil || holdPaise <= 0 {
+		return nil, fmt.Errorf("SESSION_HOLD_PAISE must be a positive integer (paise)")
+	}
+
 	cfg := &Config{
 		Env:              getEnv("APP_ENV", "development"),
 		Port:             getEnv("APP_PORT", "8080"),
@@ -51,6 +57,7 @@ func Load() (*Config, error) {
 		JWTTTL:           time.Duration(ttlMinutes) * time.Minute,
 		OCPPPort:         ocppPort,
 		OCPPSharedSecret: os.Getenv("OCPP_SHARED_SECRET"),
+		SessionHoldPaise: holdPaise,
 	}
 
 	var missing []string

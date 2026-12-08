@@ -14,11 +14,7 @@ type stubChargerStore struct {
 	err           error
 }
 
-func (s *stubChargerStore) MarkOnline(_ context.Context, _ string, _ time.Time) (int64, error) {
-	return 1, s.err
-}
-
-func (s *stubChargerStore) UpdateHeartbeat(_ context.Context, _ string, _ time.Time) (int64, error) {
+func (s *stubChargerStore) SetOnline(_ context.Context, _ string, _ time.Time) (int64, error) {
 	return 1, s.err
 }
 
