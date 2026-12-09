@@ -18,14 +18,21 @@ import (
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/invoices"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/jobs"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/ocpp"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/payments"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/redisx"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/server"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/sessions"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/tariffs"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/wallet"
 )
 
 const (
 	offlineCheckInterval = 30 * time.Second
 	chargerStaleAfter    = 90 * time.Second
+	reaperInterval       = 30 * time.Second
+	ledgerCheckInterval  = time.Hour
+	cleanupInterval      = 24 * time.Hour
+	ocppLogRetention     = 7 * 24 * time.Hour
 )
 
 func main() {
@@ -52,6 +59,14 @@ func run() error {
 	}
 	defer pool.Close()
 
+	rdb, err := redisx.Connect(ctx, cfg.RedisAddr)
+	if err != nil {
+		return err
+	}
+	if rdb != nil {
+		defer rdb.Close()
+	}
+
 	bus := events.NewBus()
 	chargerSvc := chargers.NewService(chargers.NewRepository(pool), bus)
 	registry := ocpp.NewRegistry()
@@ -64,56 +79,94 @@ func run() error {
 		Port:         cfg.OCPPPort,
 	})
 
+	localHub := sessions.NewMemoryHub()
+	var hub sessions.Hub = localHub
+	if rdb != nil {
+		hub = sessions.NewRedisHub(localHub, rdb)
+	}
+
+	walletSvc := wallet.NewService(pool)
+	paymentGateway := payments.NewMockGateway(cfg.MockWebhookSecret)
+	paymentSvc := payments.NewService(pool, paymentGateway, walletSvc)
+
 	sessionSvc := sessions.NewService(sessions.ServiceConfig{
 		Pool:      pool,
-		Wallet:    sessions.NoopWallet{},
+		Wallet:    walletSvc,
 		Tariffs:   tariffs.NewRepository(pool),
 		Provider:  ocppSrv,
+		Hub:       hub,
 		HoldPaise: cfg.SessionHoldPaise,
 	})
 	ocppSrv.SetTransactionHandler(sessionSvc)
 
 	sessionHandler := sessions.NewHandler(sessionSvc)
-	invoiceHandler := invoices.NewHandler(invoices.NewService(invoices.NewRepository(pool)))
+	sessionHandler.SetHub(localHub)
+
+	router := server.NewRouter(server.Deps{
+		Config:   cfg,
+		DB:       pool,
+		Redis:    rdb,
+		Chargers: chargerSvc,
+		Sessions: sessionHandler,
+		Invoices: invoices.NewHandler(invoices.NewService(invoices.NewRepository(pool))),
+		Wallet:   wallet.NewHandler(walletSvc),
+		Payments: payments.NewHandler(paymentSvc),
+	})
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.NewRouter(cfg, pool, chargerSvc, sessionHandler, invoiceHandler),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      0, // SSE connections stay open
+		IdleTimeout:       2 * time.Minute,
 	}
 
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 4)
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	start := func(name string, fn func() error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := fn(); err != nil {
+				errCh <- err
+			}
+		}()
+	}
+
+	start("http", func() error {
 		slog.Info("http server starting", "port", cfg.Port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+			return err
 		}
-	}()
+		return nil
+	})
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		if err := ocppSrv.Run(ctx); err != nil {
-			errCh <- err
-		}
-	}()
+	start("ocpp", func() error {
+		slog.Info("ocpp gateway starting", "port", cfg.OCPPPort)
+		return ocppSrv.Run(ctx)
+	})
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		jobs.RunOfflineDetector(ctx, chargerSvc, offlineCheckInterval, chargerStaleAfter)
-	}()
+	if redisHub, ok := hub.(*sessions.RedisHub); ok {
+		start("redis-hub", func() error {
+			redisHub.Run(ctx)
+			return nil
+		})
+	}
 
 	meterEvents := bus.Subscribe(256)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	start("meter-consumer", func() error {
 		sessionSvc.RunConsumer(ctx, meterEvents)
-	}()
+		return nil
+	})
+
+	if cfg.RunJobsInAPI {
+		start("jobs", func() error {
+			jobs.RunAll(ctx, pool, jobs.DefaultJobs(cfg, pool, chargerSvc, sessions.NewRepository(pool), sessionSvc, walletSvc, paymentSvc))
+			return nil
+		})
+	}
 
 	var runErr error
 	select {
@@ -123,12 +176,11 @@ func run() error {
 		slog.Info("shutting down")
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && runErr == nil {
 		runErr = err
 	}
-
 	wg.Wait()
 	return runErr
 }

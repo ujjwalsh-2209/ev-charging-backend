@@ -17,7 +17,9 @@ import (
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/chargers"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/database"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/invoices"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/metrics"
 	"github.com/ujjwalsh-2209/ev-charging-backend/internal/provider"
+	"github.com/ujjwalsh-2209/ev-charging-backend/internal/wallet"
 )
 
 const (
@@ -36,10 +38,6 @@ type Wallet interface {
 
 type TariffSource interface {
 	Find(ctx context.Context, chargerID, stationID int64) (billing.Tariff, error)
-}
-
-type Hub interface {
-	Publish(sessionID int64, update any)
 }
 
 type NoopWallet struct{}
@@ -174,7 +172,13 @@ func (s *Service) Start(ctx context.Context, userID, connectorID int64, idempote
 		if err != nil {
 			return err
 		}
-		return s.wallet.Hold(ctx, tx, userID, session.ID, s.holdPaise)
+		if err := s.wallet.Hold(ctx, tx, userID, session.ID, s.holdPaise); err != nil {
+			if errors.Is(err, wallet.ErrInsufficientBalance) {
+				return ErrInsufficientBalance
+			}
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		// A concurrent request with the same key can surface as either unique
@@ -194,6 +198,7 @@ func (s *Service) Start(ctx context.Context, userID, connectorID int64, idempote
 		cleanupCtx, cancel := detachedWithTimeout(ctx)
 		defer cancel()
 		_ = s.failStart(cleanupCtx, session, "could not move session to starting")
+		metrics.SessionsFailed.Inc()
 		return nil, err
 	}
 	session.Status = StatusStarting
@@ -209,8 +214,10 @@ func (s *Service) Start(ctx context.Context, userID, connectorID int64, idempote
 		cleanupCtx, cleanupCancel := detachedWithTimeout(ctx)
 		defer cleanupCancel()
 		_ = s.failStart(cleanupCtx, session, "charger rejected start")
+		metrics.SessionsFailed.Inc()
 		return nil, fmt.Errorf("%w: %v", ErrProviderFailed, err)
 	}
+	metrics.SessionsStarted.Inc()
 	return session, nil
 }
 
@@ -220,6 +227,59 @@ func (s *Service) failStart(ctx context.Context, session *Session, reason string
 		_ = txRepo.Fail(ctx, session.ID, reason)
 		return s.wallet.Release(ctx, tx, session.UserID, session.ID, session.HoldAmountPaise)
 	})
+}
+
+// FailStuckStart closes a session that never became active (the charger did not
+// answer StartTransaction) and releases its hold. It is safe to call twice.
+func (s *Service) FailStuckStart(ctx context.Context, sessionID int64) error {
+	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		txRepo := NewRepository(tx)
+		session, err := txRepo.GetByIDForUpdate(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		if session.Status != StatusPending && session.Status != StatusStarting {
+			return nil
+		}
+		if err := txRepo.Fail(ctx, sessionID, "stuck_start"); err != nil {
+			return err
+		}
+		if err := s.wallet.Release(ctx, tx, session.UserID, sessionID, session.HoldAmountPaise); err != nil {
+			return err
+		}
+		return nil
+	})
+}
+
+// ForceClose closes a live session whose charger stopped reporting. It uses the
+// last meter reading and reuses the normal completion path, so billing, capture
+// and the invoice are identical to a charger-initiated stop.
+func (s *Service) ForceClose(ctx context.Context, sessionID int64, reason string) error {
+	session, err := s.repo.GetByID(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !session.Status.IsLive() {
+		return nil
+	}
+	meterStop := int64(0)
+	if session.StartMeterWh != nil {
+		meterStop = *session.StartMeterWh
+	}
+	readings, err := s.repo.ListMeterValues(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if len(readings) > 0 {
+		meterStop = readings[len(readings)-1].EnergyWh
+	}
+	if err := s.StopTransaction(ctx, session.ChargerExternalID, int(sessionID), meterStop, reason, time.Now().UTC()); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *Service) Get(ctx context.Context, userID, sessionID int64) (*Session, error) {
@@ -406,11 +466,11 @@ func (s *Service) StopTransaction(ctx context.Context, chargerExternalID string,
 		}
 		readings := appendFinalReading(buildReadings(session, stored), at, meterStopWh)
 		bill := billing.Calculate(billing.Input{Tariff: session.Tariff, Readings: readings})
+		if session.HoldAmountPaise > 0 {
+			bill = billing.Settle(bill, session.HoldAmountPaise)
+		}
 
 		amount := bill.TotalPaise
-		if amount > session.HoldAmountPaise {
-			amount = session.HoldAmountPaise
-		}
 		if amount > 0 {
 			if err := s.wallet.Capture(ctx, tx, session.UserID, session.ID, session.HoldAmountPaise, amount); err != nil {
 				return err
@@ -448,6 +508,9 @@ func (s *Service) StopTransaction(ctx context.Context, chargerExternalID string,
 	})
 	if err != nil {
 		return err
+	}
+	if final != nil {
+		metrics.SessionsCompleted.Inc()
 	}
 	if final != nil && s.hub != nil {
 		s.hub.Publish(final.ID, Update{

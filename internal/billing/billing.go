@@ -109,3 +109,41 @@ func Calculate(in Input) Bill {
 		TotalPaise:    subtotal + tax,
 	}
 }
+
+// Settle caps a bill at the amount actually collected. When the final meter
+// reading overshoots the pre-authorised hold, the customer is charged the hold
+// and the invoice must show that same amount. Lines are scaled proportionally
+// and the remainder is assigned to the first line, so the invoice total always
+// equals the sum of its lines.
+func Settle(b Bill, capPaise int64) Bill {
+	if capPaise <= 0 || b.TotalPaise <= 0 || capPaise >= b.TotalPaise {
+		return b
+	}
+	scaled := make([]Line, len(b.Lines))
+	var sum int64
+	for i, line := range b.Lines {
+		amount := line.AmountPaise * capPaise / b.TotalPaise
+		scaled[i] = Line{Description: line.Description, AmountPaise: amount}
+		sum += amount
+	}
+	if len(scaled) > 0 {
+		scaled[0].AmountPaise += capPaise - sum
+	}
+
+	subtotal := int64(0)
+	tax := int64(0)
+	for i, line := range scaled {
+		if i == len(scaled)-1 { // GST is always the last line
+			tax = line.AmountPaise
+			continue
+		}
+		subtotal += line.AmountPaise
+	}
+	return Bill{
+		Lines:         scaled,
+		EnergyWh:      b.EnergyWh,
+		SubtotalPaise: subtotal,
+		TaxPaise:      tax,
+		TotalPaise:    capPaise,
+	}
+}

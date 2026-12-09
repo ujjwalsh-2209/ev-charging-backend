@@ -1,0 +1,669 @@
+openapi: 3.0.3
+info:
+  title: EV Charging Backend API
+  version: 1.0.0
+  description: |
+    REST API for finding EV chargers, charging with a wallet hold, and paying
+    through a mock UPI gateway. All money values are integer paise; all energy
+    values are integer Wh. Charger traffic uses OCPP 1.6J on a separate
+    WebSocket port (default 8887) and is not part of this HTTP contract.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Health
+  - name: Auth
+  - name: Stations
+  - name: Sessions
+  - name: Wallet
+  - name: Payments
+  - name: Development
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness check
+      responses:
+        "200":
+          description: The process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+  /ready:
+    get:
+      tags: [Health]
+      summary: Readiness check
+      responses:
+        "200":
+          description: Database and optional Redis are reachable.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ready }
+                  checks:
+                    type: object
+                    additionalProperties: { type: string }
+        "503":
+          description: A dependency is down.
+  /metrics:
+    get:
+      tags: [Health]
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: Prometheus text exposition format.
+          content:
+            text/plain:
+              schema: { type: string }
+
+  /api/v1/auth/signup:
+    post:
+      tags: [Auth]
+      summary: Create a driver account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, example: Asha Verma }
+                email: { type: string, format: email, example: asha@example.com }
+                password: { type: string, minLength: 8, example: Passw0rd! }
+      responses:
+        "201":
+          description: Account created and signed in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in and receive a JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/me:
+    get:
+      tags: [Auth]
+      summary: Current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The authenticated user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/stations:
+    get:
+      tags: [Stations]
+      summary: Search stations by location
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number, example: 28.61 } }
+        - { name: lng, in: query, required: true, schema: { type: number, example: 77.21 } }
+        - { name: radius_km, in: query, schema: { type: number, default: 10 } }
+        - { name: connector_type, in: query, schema: { type: string, example: CCS2 } }
+        - { name: vehicle_class, in: query, schema: { type: string, enum: [car, two_three_wheeler] } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200":
+          description: Matching stations, nearest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stations:
+                    type: array
+                    items: { $ref: "#/components/schemas/StationSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/stations/{id}:
+    get:
+      tags: [Stations]
+      summary: Station detail with chargers and connectors
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Station detail.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  station: { $ref: "#/components/schemas/StationDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/chargers/{id}:
+    get:
+      tags: [Stations]
+      summary: Charger detail with live connector state
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Charger detail.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  charger: { $ref: "#/components/schemas/Charger" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/sessions/start:
+    post:
+      tags: [Sessions]
+      summary: Start a charging session
+      description: |
+        Creates a pending session, holds `SESSION_HOLD_PAISE` from the wallet, and
+        sends RemoteStartTransaction to the charger. Returns 202; the session
+        becomes active only when the charger confirms StartTransaction.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [connector_id]
+              properties:
+                connector_id: { type: integer, format: int64, example: 1 }
+      responses:
+        "202":
+          description: Session created and start command sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session: { $ref: "#/components/schemas/Session" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Connector busy or unavailable, or invalid state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Wallet balance is below the hold.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: The charger did not accept the command.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/sessions:
+    get:
+      tags: [Sessions]
+      summary: List my sessions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200":
+          description: Sessions, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/sessions/{id}:
+    get:
+      tags: [Sessions]
+      summary: Get one of my sessions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Session with a live running cost.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session: { $ref: "#/components/schemas/Session" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/sessions/{id}/stop:
+    post:
+      tags: [Sessions]
+      summary: Ask the charger to stop a session
+      description: Returns 202. The invoice is produced when the charger sends StopTransaction.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "202":
+          description: Stop command sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session: { $ref: "#/components/schemas/Session" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The session is not active.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: The charger did not accept the command.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/sessions/{id}/invoice:
+    get:
+      tags: [Sessions]
+      summary: Get the invoice for a completed session
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Invoice.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice: { $ref: "#/components/schemas/Invoice" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/sessions/{id}/stream:
+    get:
+      tags: [Sessions]
+      summary: Live session updates (SSE)
+      description: |
+        Sends the current session snapshot, then meter updates as Server-Sent
+        Events. A keep-alive comment is sent every 15 seconds.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Event stream (`text/event-stream`).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/wallet:
+    get:
+      tags: [Wallet]
+      summary: Wallet balance
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Balance, held amount and available amount.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wallet: { $ref: "#/components/schemas/Wallet" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/wallet/transactions:
+    get:
+      tags: [Wallet]
+      summary: Ledger entries, newest first
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: before_id, in: query, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Ledger page.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transactions:
+                    type: array
+                    items: { $ref: "#/components/schemas/LedgerEntry" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/wallet/topup:
+    post:
+      tags: [Wallet]
+      summary: Create a mock UPI top-up order
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_paise]
+              properties:
+                amount_paise:
+                  type: integer
+                  format: int64
+                  minimum: 1000
+                  maximum: 5000000
+                  example: 50000
+      responses:
+        "201":
+          description: Payment and gateway order. Repeating the key returns the same payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment: { $ref: "#/components/schemas/Payment" }
+                  order: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502":
+          description: The gateway rejected the order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/payments/webhook:
+    post:
+      tags: [Payments]
+      summary: Gateway webhook (signed, no JWT)
+      description: |
+        The signature covers the exact raw body. Duplicate deliveries are
+        idempotent and still return 200. A transient failure returns 500 so the
+        gateway retries.
+      parameters:
+        - { name: X-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookEvent" }
+      responses:
+        "200":
+          description: Processed or already processed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+        "400":
+          description: Invalid event or amount mismatch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: Bad signature.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Transient failure; the gateway should retry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/dev/payments/{order_id}/pay:
+    post:
+      tags: [Development]
+      summary: Complete a mock order (development only)
+      description: Registered only when `APP_ENV=development`. Plays the part of the user paying on the gateway's checkout page.
+      parameters:
+        - { name: order_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Payment succeeded (or was already successful).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: paid }
+                  payment: { $ref: "#/components/schemas/Payment" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid credentials.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Not found or not owned by the caller.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: The resource is already in use or in the wrong state.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: CONNECTOR_UNAVAILABLE }
+            message: { type: string }
+            request_id: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        token: { type: string }
+        user: { $ref: "#/components/schemas/User" }
+    User:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [driver, operator, admin] }
+        created_at: { type: string, format: date-time }
+    Connector:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        number: { type: integer }
+        type: { type: string, example: CCS2 }
+        power_kw: { type: number }
+        status: { type: string, example: available }
+        vehicle_class: { type: string, enum: [car, two_three_wheeler] }
+    Charger:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        external_id: { type: string, example: DEL-CP-001 }
+        status: { type: string, enum: [online, offline] }
+        max_power_kw: { type: number }
+        last_heartbeat_at: { type: string, format: date-time, nullable: true }
+        connectors:
+          type: array
+          items: { $ref: "#/components/schemas/Connector" }
+    StationSummary:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        distance_km: { type: number }
+        total_connectors: { type: integer }
+        available_connectors: { type: integer }
+    StationDetail:
+      allOf:
+        - $ref: "#/components/schemas/StationSummary"
+        - type: object
+          properties:
+            chargers:
+              type: array
+              items: { $ref: "#/components/schemas/Charger" }
+    TariffSnapshot:
+      type: object
+      properties:
+        default_price_per_kwh_paise: { type: integer, format: int64 }
+        rules:
+          type: array
+          items:
+            type: object
+            properties:
+              start_minute: { type: integer }
+              end_minute: { type: integer }
+              price_per_kwh_paise: { type: integer, format: int64 }
+        service_fee_paise: { type: integer, format: int64 }
+        idle_fee_per_min_paise: { type: integer, format: int64 }
+        idle_grace_min: { type: integer }
+        gst_percent: { type: integer, format: int64 }
+    Session:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        connector_id: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, starting, active, stopping, completed, failed] }
+        id_tag: { type: string }
+        start_meter_wh: { type: integer, format: int64, nullable: true }
+        stop_meter_wh: { type: integer, format: int64, nullable: true }
+        energy_wh: { type: integer, format: int64 }
+        tariff_snapshot: { $ref: "#/components/schemas/TariffSnapshot" }
+        hold_amount_paise: { type: integer, format: int64 }
+        amount_paise: { type: integer, format: int64 }
+        current_cost_paise: { type: integer, format: int64 }
+        started_at: { type: string, format: date-time, nullable: true }
+        ended_at: { type: string, format: date-time, nullable: true }
+        stop_reason: { type: string }
+        failure_reason: { type: string }
+        created_at: { type: string, format: date-time }
+    Invoice:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        invoice_number: { type: string, example: EV-2026-000001 }
+        session_id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        subtotal_paise: { type: integer, format: int64 }
+        tax_paise: { type: integer, format: int64 }
+        total_paise: { type: integer, format: int64 }
+        line_items:
+          type: array
+          items:
+            type: object
+            properties:
+              description: { type: string }
+              amount_paise: { type: integer, format: int64 }
+        issued_at: { type: string, format: date-time }
+    Wallet:
+      type: object
+      properties:
+        balance_paise: { type: integer, format: int64 }
+        held_paise: { type: integer, format: int64 }
+        available_paise: { type: integer, format: int64 }
+        updated_at: { type: string, format: date-time }
+    LedgerEntry:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        entry_type: { type: string, enum: [topup, hold, capture, hold_release, refund, adjustment] }
+        amount_paise: { type: integer, format: int64 }
+        balance_after_paise: { type: integer, format: int64 }
+        held_after_paise: { type: integer, format: int64 }
+        session_id: { type: integer, format: int64, nullable: true }
+        payment_id: { type: integer, format: int64, nullable: true }
+        created_at: { type: string, format: date-time }
+    Payment:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        gateway: { type: string, example: mock }
+        gateway_order_id: { type: string }
+        gateway_payment_id: { type: string }
+        amount_paise: { type: integer, format: int64 }
+        status: { type: string, enum: [created, pending, succeeded, failed, refunded] }
+        method: { type: string, example: upi }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Order:
+      type: object
+      properties:
+        gateway_order_id: { type: string }
+        amount_paise: { type: integer, format: int64 }
+        currency: { type: string, example: INR }
+        checkout_url: { type: string }
+    WebhookEvent:
+      type: object
+      required: [event_id, type, order_id, payment_id, amount_paise]
+      properties:
+        event_id: { type: string, example: evt_1 }
+        type: { type: string, enum: [payment.succeeded, payment.failed] }
+        order_id: { type: string, example: mock_order_ab12 }
+        payment_id: { type: string, example: pay_1 }
+        amount_paise: { type: integer, format: int64, example: 50000 }
+        currency: { type: string, example: INR }

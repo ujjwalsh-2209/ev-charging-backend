@@ -1,0 +1,80 @@
+# Full stack for a demo or a small deployment.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm seed
+services:
+  migrate:
+    image: migrate/migrate:v4.18.1
+    container_name: ev_migrate
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      [
+        "-path", "/migrations",
+        "-database", "postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable",
+        "up",
+      ]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+    image: ev-charging-backend:local
+    container_name: ev_api
+    entrypoint: ["/app/api"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+      REDIS_ADDR: redis:6379
+      RUN_JOBS_IN_API: "false"
+    ports:
+      - "8080:8080"
+      - "8887:8887"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    image: ev-charging-backend:local
+    container_name: ev_worker
+    entrypoint: ["/app/worker"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+      REDIS_ADDR: redis:6379
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  simulator:
+    image: ev-charging-backend:local
+    container_name: ev_simulator
+    entrypoint: ["/app/simulator"]
+    command: ["--url", "ws://api:8887", "--ids", "DEL-CP-001,DEL-CP-002", "--speed", "2"]
+    environment:
+      OCPP_SHARED_SECRET: ${OCPP_SHARED_SECRET}
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  seed:
+    image: ev-charging-backend:local
+    container_name: ev_seed
+    entrypoint: ["/app/seed", "-file", "/seed/stations.json"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"

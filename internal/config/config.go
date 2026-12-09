@@ -25,6 +25,18 @@ type Config struct {
 	OCPPPort         int
 	OCPPSharedSecret string
 	SessionHoldPaise int64
+
+	RedisAddr         string
+	PaymentGateway    string
+	MockWebhookSecret string
+	TrustedProxies    []string
+
+	// Jobs. The API runs them in development; cmd/worker runs them otherwise.
+	RunJobsInAPI     bool
+	JobsInterval     time.Duration
+	SessionSilentFor time.Duration
+	StuckStartAfter  time.Duration
+	ReconcileAfter   time.Duration
 }
 
 func Load() (*Config, error) {
@@ -46,18 +58,32 @@ func Load() (*Config, error) {
 	}
 
 	cfg := &Config{
-		Env:              getEnv("APP_ENV", "development"),
-		Port:             getEnv("APP_PORT", "8080"),
-		DBHost:           getEnv("DB_HOST", "localhost"),
-		DBPort:           getEnv("DB_PORT", "5432"),
-		DBUser:           os.Getenv("DB_USER"),
-		DBPassword:       os.Getenv("DB_PASSWORD"),
-		DBName:           os.Getenv("DB_NAME"),
-		JWTSecret:        os.Getenv("JWT_SECRET"),
-		JWTTTL:           time.Duration(ttlMinutes) * time.Minute,
-		OCPPPort:         ocppPort,
-		OCPPSharedSecret: os.Getenv("OCPP_SHARED_SECRET"),
-		SessionHoldPaise: holdPaise,
+		Env:               getEnv("APP_ENV", "development"),
+		Port:              getEnv("APP_PORT", "8080"),
+		DBHost:            getEnv("DB_HOST", "localhost"),
+		DBPort:            getEnv("DB_PORT", "5432"),
+		DBUser:            os.Getenv("DB_USER"),
+		DBPassword:        os.Getenv("DB_PASSWORD"),
+		DBName:            os.Getenv("DB_NAME"),
+		JWTSecret:         os.Getenv("JWT_SECRET"),
+		JWTTTL:            time.Duration(ttlMinutes) * time.Minute,
+		OCPPPort:          ocppPort,
+		OCPPSharedSecret:  os.Getenv("OCPP_SHARED_SECRET"),
+		SessionHoldPaise:  holdPaise,
+		RedisAddr:         os.Getenv("REDIS_ADDR"),
+		PaymentGateway:    getEnv("PAYMENT_GATEWAY", "mock"),
+		MockWebhookSecret: getEnv("MOCK_WEBHOOK_SECRET", "dev_mock_webhook_secret_change_me"),
+		RunJobsInAPI:      getEnv("RUN_JOBS_IN_API", "true") == "true",
+		JobsInterval:      30 * time.Second,
+		SessionSilentFor:  getDuration("SESSION_SILENT_FOR", 10*time.Minute),
+		StuckStartAfter:   getDuration("STUCK_START_AFTER", 60*time.Second),
+		ReconcileAfter:    getDuration("RECONCILE_AFTER", 15*time.Minute),
+	}
+
+	for _, p := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			cfg.TrustedProxies = append(cfg.TrustedProxies, p)
+		}
 	}
 
 	var missing []string
@@ -73,8 +99,19 @@ func Load() (*Config, error) {
 	if cfg.JWTSecret == "" {
 		missing = append(missing, "JWT_SECRET")
 	}
-	if cfg.Env == "production" && cfg.OCPPSharedSecret == "" {
-		missing = append(missing, "OCPP_SHARED_SECRET")
+	if cfg.Env == "production" {
+		if cfg.OCPPSharedSecret == "" {
+			missing = append(missing, "OCPP_SHARED_SECRET")
+		}
+		if cfg.PaymentGateway == "mock" && cfg.MockWebhookSecret == "dev_mock_webhook_secret_change_me" {
+			missing = append(missing, "MOCK_WEBHOOK_SECRET (must not be the development default in production)")
+		}
+		if len(cfg.JWTSecret) < 32 {
+			return nil, fmt.Errorf("JWT_SECRET must be at least 32 characters in production")
+		}
+	}
+	if cfg.PaymentGateway != "mock" {
+		missing = append(missing, "PAYMENT_GATEWAY (only 'mock' is implemented; refusing to silently use it in production)")
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing required environment variables: %s", strings.Join(missing, ", "))
@@ -91,6 +128,18 @@ func (c *Config) DatabaseURL() string {
 		RawQuery: "sslmode=disable",
 	}
 	return u.String()
+}
+
+func getDuration(key string, fallback time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return fallback
+	}
+	return d
 }
 
 func getEnv(key, fallback string) string {

@@ -1,0 +1,10 @@
+.git
+.gitignore
+.env
+*.md
+postman
+deployments
+docker-compose*.yml
+Dockerfile
+bin
+tmp

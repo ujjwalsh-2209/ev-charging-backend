@@ -147,3 +147,43 @@ func TestPriceAtOvernightBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestSettleCapsTotalAndKeepsLinesConsistent(t *testing.T) {
+	b := Bill{
+		Lines: []Line{
+			{Description: "Energy charge", AmountPaise: 1000},
+			{Description: "Service fee", AmountPaise: 200},
+			{Description: "GST @ 18%", AmountPaise: 216},
+		},
+		EnergyWh:      5000,
+		SubtotalPaise: 1200,
+		TaxPaise:      216,
+		TotalPaise:    1416,
+	}
+
+	got := Settle(b, 1000)
+	if got.TotalPaise != 1000 {
+		t.Fatalf("TotalPaise = %d, want 1000", got.TotalPaise)
+	}
+	var sum int64
+	for _, line := range got.Lines {
+		sum += line.AmountPaise
+	}
+	if sum != got.TotalPaise {
+		t.Fatalf("lines sum to %d, total is %d", sum, got.TotalPaise)
+	}
+	if got.SubtotalPaise+got.TaxPaise != got.TotalPaise {
+		t.Fatalf("subtotal %d + tax %d != total %d", got.SubtotalPaise, got.TaxPaise, got.TotalPaise)
+	}
+	if got.EnergyWh != 5000 {
+		t.Fatalf("EnergyWh = %d, want 5000", got.EnergyWh)
+	}
+}
+
+func TestSettleDoesNotChangeBillUnderCap(t *testing.T) {
+	b := Bill{Lines: []Line{{Description: "Energy charge", AmountPaise: 500}}, TotalPaise: 500}
+	got := Settle(b, 1000)
+	if got.TotalPaise != 500 || got.Lines[0].AmountPaise != 500 {
+		t.Fatalf("Settle changed a bill below the cap: %+v", got)
+	}
+}

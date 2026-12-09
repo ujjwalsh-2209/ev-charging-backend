@@ -2,11 +2,14 @@ package sessions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -23,13 +26,21 @@ type ServiceAPI interface {
 	List(ctx context.Context, userID int64, limit int) ([]Session, error)
 }
 
+type StreamHub interface {
+	Subscribe(sessionID int64) (<-chan []byte, func())
+}
+
 type Handler struct {
 	svc ServiceAPI
+	hub StreamHub
 }
 
 func NewHandler(svc ServiceAPI) *Handler {
 	return &Handler{svc: svc}
 }
+
+// SetHub attaches the live-update hub used by the SSE endpoint.
+func (h *Handler) SetHub(hub StreamHub) { h.hub = hub }
 
 type startRequest struct {
 	ConnectorID int64 `json:"connector_id" binding:"required,gt=0"`
@@ -91,6 +102,62 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"sessions": list})
+}
+
+// Stream sends the current session snapshot and then live meter updates as
+// Server-Sent Events. It ends when the client disconnects.
+func (h *Handler) Stream(c *gin.Context) {
+	sessionID, ok := sessionIDParam(c)
+	if !ok {
+		return
+	}
+	if h.hub == nil {
+		httpx.Error(c, http.StatusServiceUnavailable, "STREAM_UNAVAILABLE", "live updates are not enabled")
+		return
+	}
+	session, err := h.svc.Get(c.Request.Context(), auth.UserID(c), sessionID)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	w := c.Writer
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		httpx.Error(c, http.StatusInternalServerError, "INTERNAL", "streaming not supported")
+		return
+	}
+
+	updates, cancel := h.hub.Subscribe(sessionID)
+	defer cancel()
+
+	snapshot, err := json.Marshal(gin.H{"type": "snapshot", "session": session})
+	if err == nil {
+		fmt.Fprintf(w, "data: %s\n\n", snapshot)
+		flusher.Flush()
+	}
+
+	keepAlive := time.NewTicker(15 * time.Second)
+	defer keepAlive.Stop()
+	for {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		case b, open := <-updates:
+			if !open {
+				return
+			}
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			flusher.Flush()
+		case <-keepAlive.C:
+			fmt.Fprint(w, ": keep-alive\n\n")
+			flusher.Flush()
+		}
+	}
 }
 
 func sessionIDParam(c *gin.Context) (int64, bool) {

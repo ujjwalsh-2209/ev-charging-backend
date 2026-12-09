@@ -1,0 +1,1754 @@
+{
+  "info": {
+    "_postman_id": "5f0f5a52-6c1e-4f2a-9d5b-7c2a1e9b4c01",
+    "name": "EV Charging Backend \u2014 Local",
+    "description": "End-to-end tests for the EV charging backend (stages 1\u20135).\n\nOrder matters:\n1. Start PostgreSQL, the API and the OCPP simulator (see postman/README.md).\n2. Run the collection with the Collection Runner, or send the requests top to bottom.\n3. The happy-path folder needs the simulator: the session becomes active only after the charger confirms RemoteStartTransaction.\n\nEnvironment: import `EV Charging Local.postman_environment.json` and select it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "primary_email",
+      "value": "postman-primary@example.com"
+    },
+    {
+      "key": "primary_password",
+      "value": "Passw0rd!"
+    },
+    {
+      "key": "secondary_email",
+      "value": "postman-secondary@example.com"
+    },
+    {
+      "key": "secondary_password",
+      "value": "Passw0rd!"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "other_token",
+      "value": ""
+    },
+    {
+      "key": "primary_user_id",
+      "value": ""
+    },
+    {
+      "key": "secondary_user_id",
+      "value": ""
+    },
+    {
+      "key": "station_id",
+      "value": ""
+    },
+    {
+      "key": "charger_id",
+      "value": ""
+    },
+    {
+      "key": "connector_id",
+      "value": "1"
+    },
+    {
+      "key": "offline_station_id",
+      "value": ""
+    },
+    {
+      "key": "offline_connector_id",
+      "value": "7"
+    },
+    {
+      "key": "session_id",
+      "value": ""
+    },
+    {
+      "key": "idem_key",
+      "value": ""
+    },
+    {
+      "key": "ready_polls",
+      "value": "0"
+    },
+    {
+      "key": "active_polls",
+      "value": "0"
+    },
+    {
+      "key": "energy_polls",
+      "value": "0"
+    },
+    {
+      "key": "stop_polls",
+      "value": "0"
+    },
+    {
+      "key": "live_energy_wh",
+      "value": "0"
+    },
+    {
+      "key": "live_cost_paise",
+      "value": "0"
+    },
+    {
+      "key": "final_energy_wh",
+      "value": "0"
+    },
+    {
+      "key": "final_amount_paise",
+      "value": "0"
+    },
+    {
+      "key": "invoice_number",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 \u00b7 Smoke & Auth",
+      "item": [
+        {
+          "name": "Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('process is alive', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/health"
+          },
+          "response": []
+        },
+        {
+          "name": "Readiness check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ready', () => pm.response.to.have.status(200));",
+                  "pm.test('database up', () => pm.expect(pm.response.json().checks.database).to.eql('up'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/ready"
+          },
+          "response": []
+        },
+        {
+          "name": "Prometheus metrics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ok', () => pm.response.to.have.status(200));",
+                  "pm.test('exposes app metrics', () => pm.expect(pm.response.text()).to.include('http_requests_total'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/metrics"
+          },
+          "response": []
+        },
+        {
+          "name": "Sign up primary user",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created, or already registered from an earlier run', () => {",
+                  "  pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "  const u = pm.response.json().user;",
+                  "  pm.test('signup returns the new user', () => {",
+                  "    pm.expect(u.email).to.eql(pm.collectionVariables.get('primary_email'));",
+                  "    pm.expect(u.id).to.be.a('number');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Postman Primary\",\"email\":\"{{primary_email}}\",\"password\":\"{{primary_password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/signup"
+          },
+          "response": []
+        },
+        {
+          "name": "Log in primary user (saves token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('JWT returned', () => pm.expect(b.token.length).to.be.greaterThan(20));",
+                  "pm.collectionVariables.set('token', b.token);",
+                  "pm.collectionVariables.set('primary_user_id', b.user.id);",
+                  "pm.test('logged-in user matches', () => {",
+                  "  pm.expect(b.user.email).to.eql(pm.collectionVariables.get('primary_email'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{primary_email}}\",\"password\":\"{{primary_password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          },
+          "response": []
+        },
+        {
+          "name": "Get current user (/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const u = pm.response.json().user;",
+                  "pm.test('token identifies the primary user', () => {",
+                  "  pm.expect(u.email).to.eql(pm.collectionVariables.get('primary_email'));",
+                  "  pm.expect(String(u.id)).to.eql(String(pm.collectionVariables.get('primary_user_id')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/me"
+          },
+          "response": []
+        },
+        {
+          "name": "Sign up second user",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created, or already registered from an earlier run', () => {",
+                  "  pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Postman Secondary\",\"email\":\"{{secondary_email}}\",\"password\":\"{{secondary_password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/signup"
+          },
+          "response": []
+        },
+        {
+          "name": "Log in second user (saves other token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('other_token', b.token);",
+                  "pm.collectionVariables.set('secondary_user_id', b.user.id);",
+                  "pm.test('different user owns this token', () => {",
+                  "  pm.expect(String(b.user.id)).to.not.eql(String(pm.collectionVariables.get('primary_user_id')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{secondary_email}}\",\"password\":\"{{secondary_password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 Discovery",
+      "item": [
+        {
+          "name": "Search stations near New Delhi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().stations;",
+                  "pm.test('at least one CCS2 car station is returned', () => {",
+                  "  pm.expect(list).to.be.an('array').that.is.not.empty;",
+                  "});",
+                  "const cp = list.find(s => s.name === 'Demo Hub Connaught Place') || list[0];",
+                  "pm.collectionVariables.set('station_id', cp.id);",
+                  "pm.test('station summary has connector counts', () => {",
+                  "  pm.expect(cp.total_connectors).to.be.greaterThan(0);",
+                  "  pm.expect(cp).to.have.property('distance_km');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/stations?lat=28.61&lng=77.21&radius_km=15&connector_type=CCS2&vehicle_class=car&limit=10"
+          },
+          "response": []
+        },
+        {
+          "name": "Get station detail (saves charger + connector)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const st = pm.response.json().station;",
+                  "pm.test('station matches the search result', () => {",
+                  "  pm.expect(String(st.id)).to.eql(String(pm.collectionVariables.get('station_id')));",
+                  "});",
+                  "pm.test('station includes chargers and connectors', () => {",
+                  "  pm.expect(st.chargers).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(st.chargers[0].connectors).to.be.an('array').that.is.not.empty;",
+                  "});",
+                  "const ch = st.chargers.find(c => c.external_id === 'DEL-CP-001') || st.chargers[0];",
+                  "const co = ch.connectors.find(c => c.number === 1) || ch.connectors[0];",
+                  "pm.collectionVariables.set('charger_id', ch.id);",
+                  "pm.collectionVariables.set('connector_id', co.id);",
+                  "pm.collectionVariables.set('ready_polls', 0);",
+                  "console.log('Using charger', ch.external_id, 'connector id', co.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/stations/{{station_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Poll connector ready",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const st = pm.response.json().station;",
+                  "const wanted = Number(pm.collectionVariables.get('connector_id'));",
+                  "let found = null;",
+                  "for (const ch of st.chargers) {",
+                  "  for (const co of ch.connectors) {",
+                  "    if (co.id === wanted) found = { charger: ch, connector: co };",
+                  "  }",
+                  "}",
+                  "const ready = found && found.charger.status === 'online' &&",
+                  "  ['available', 'preparing'].includes(found.connector.status);",
+                  "if (ready) {",
+                  "  pm.test('connector is online and free', () => {",
+                  "    pm.expect(found.connector.status).to.be.oneOf(['available', 'preparing']);",
+                  "  });",
+                  "} else {",
+                  "  const n = Number(pm.collectionVariables.get('ready_polls') || 0) + 1;",
+                  "  pm.collectionVariables.set('ready_polls', n);",
+                  "  if (n <= 30) {",
+                  "    setTimeout(function () {}, 1000);",
+                  "    pm.execution.setNextRequest('Poll connector ready');",
+                  "  } else {",
+                  "    pm.test('connector became free', () => {",
+                  "      throw new Error('connector ' + wanted + ' is not ready. Is the OCPP simulator running?');",
+                  "    });",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/stations/{{station_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get charger detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const ch = pm.response.json().charger;",
+                  "pm.test('charger matches the selected charger', () => {",
+                  "  pm.expect(String(ch.id)).to.eql(String(pm.collectionVariables.get('charger_id')));",
+                  "});",
+                  "pm.test('charger exposes live connector state', () => {",
+                  "  pm.expect(ch.connectors).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(ch.status).to.be.oneOf(['online', 'offline']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/chargers/{{charger_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Find a non-simulated station (offline test)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().stations;",
+                  "pm.test('Dwarka stations exist', () => pm.expect(list).to.be.an('array').that.is.not.empty);",
+                  "const st = list.find(s => s.name === 'Demo Hub Dwarka Sector 12') || list[0];",
+                  "pm.collectionVariables.set('offline_station_id', st.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/stations?lat=28.5921&lng=77.0460&radius_km=3&limit=10"
+          },
+          "response": []
+        },
+        {
+          "name": "Save an offline connector",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const st = pm.response.json().station;",
+                  "const ch = st.chargers[0];",
+                  "const co = ch.connectors[0];",
+                  "pm.collectionVariables.set('offline_connector_id', co.id);",
+                  "pm.test('the connector belongs to a charger that is not simulated', () => {",
+                  "  pm.expect(ch.external_id).to.not.eql('DEL-CP-001');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/stations/{{offline_station_id}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 \u00b7 Wallet & payments",
+      "item": [
+        {
+          "name": "Get wallet balance (saves starting balance)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('wallet returned', () => pm.response.to.have.status(200));",
+                  "const w = pm.response.json().wallet;",
+                  "pm.test('wallet fields are present', () => {",
+                  "  pm.expect(w.balance_paise).to.be.a('number');",
+                  "  pm.expect(w.held_paise).to.be.a('number');",
+                  "  pm.expect(w.available_paise).to.eql(w.balance_paise - w.held_paise);",
+                  "});",
+                  "pm.collectionVariables.set('wallet_balance_before', w.balance_paise);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet"
+          },
+          "response": []
+        },
+        {
+          "name": "Top up wallet with mock UPI order (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('topup_key', 'topup-' + Date.now() + '-' + Math.random().toString(16).slice(2, 6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('payment is pending', () => pm.expect(b.payment.status).to.eql('pending'));",
+                  "pm.test('gateway order is returned', () => pm.expect(b.order.gateway_order_id).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('wallet_payment_id', b.payment.id);",
+                  "pm.collectionVariables.set('wallet_order_id', b.order.gateway_order_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{topup_key}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet/topup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount_paise\":100000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Replay top-up with same Idempotency-Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('still 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('same payment is returned', () => pm.expect(String(b.payment.id)).to.eql(String(pm.collectionVariables.get('wallet_payment_id'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{topup_key}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet/topup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount_paise\":100000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Pay the mock order (development only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('paid', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('payment succeeded', () => pm.expect(b.payment.status).to.eql('succeeded'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/dev/payments/{{wallet_order_id}}/pay"
+          },
+          "response": []
+        },
+        {
+          "name": "Get wallet after top-up (balance increased once)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ok', () => pm.response.to.have.status(200));",
+                  "const w = pm.response.json().wallet;",
+                  "const before = Number(pm.collectionVariables.get('wallet_balance_before'));",
+                  "pm.test('credited exactly 100000 paise', () => pm.expect(w.balance_paise).to.eql(before + 100000));",
+                  "pm.collectionVariables.set('wallet_balance_after_pay', w.balance_paise);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet"
+          },
+          "response": []
+        },
+        {
+          "name": "Replay mock payment (duplicate webhook credits once)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('paid or already paid', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/dev/payments/{{wallet_order_id}}/pay"
+          },
+          "response": []
+        },
+        {
+          "name": "Wallet balance is unchanged after duplicate payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ok', () => pm.response.to.have.status(200));",
+                  "const w = pm.response.json().wallet;",
+                  "pm.test('no double credit', () => pm.expect(w.balance_paise).to.eql(Number(pm.collectionVariables.get('wallet_balance_after_pay'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet"
+          },
+          "response": []
+        },
+        {
+          "name": "List wallet transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ok', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().transactions;",
+                  "pm.test('is an array', () => pm.expect(t).to.be.an('array'));",
+                  "pm.test('contains a top-up entry', () => pm.expect(t.some(e => e.entry_type === 'topup')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet/transactions?limit=20"
+          },
+          "response": []
+        },
+        {
+          "name": "Top up without Idempotency-Key (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected', () => pm.response.to.have.status(400));",
+                  "pm.test('code is IDEMPOTENCY_KEY_REQUIRED', () => pm.expect(pm.response.json().error.code).to.eql('IDEMPOTENCY_KEY_REQUIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet/topup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount_paise\":100000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Top up below the minimum (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected', () => pm.response.to.have.status(400));",
+                  "pm.test('code is INVALID_AMOUNT', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_AMOUNT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "too-small-{{$timestamp}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wallet/topup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount_paise\":100}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Webhook with a bad signature (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected', () => pm.response.to.have.status(401));",
+                  "pm.test('code is INVALID_SIGNATURE', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_SIGNATURE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "not-a-valid-signature"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"event_id\":\"evt_bad\",\"type\":\"payment.succeeded\",\"order_id\":\"mock_order_x\",\"payment_id\":\"pay_x\",\"amount_paise\":100}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Pay an unknown order (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('not found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/dev/payments/mock_order_does_not_exist/pay"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 \u00b7 Happy path: charge and invoice",
+      "item": [
+        {
+          "name": "Start charging session",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idem_key', 'pm-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8));",
+                  "pm.collectionVariables.set('active_polls', 0);",
+                  "pm.collectionVariables.set('energy_polls', 0);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted with 202', () => pm.response.to.have.status(202));",
+                  "const s = pm.response.json().session;",
+                  "pm.test('session is being started', () => {",
+                  "  pm.expect(['pending', 'starting']).to.include(s.status);",
+                  "  pm.expect(s.connector_id).to.eql(Number(pm.collectionVariables.get('connector_id')));",
+                  "});",
+                  "pm.test('tariff snapshot and hold are recorded', () => {",
+                  "  pm.expect(s.tariff_snapshot.default_price_per_kwh_paise).to.be.greaterThan(0);",
+                  "  pm.expect(s.hold_amount_paise).to.be.greaterThan(0);",
+                  "});",
+                  "pm.collectionVariables.set('session_id', s.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connector_id\":{{connector_id}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/sessions/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Replay start with the same Idempotency-Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('replay is accepted', () => pm.response.to.have.status(202));",
+                  "const s = pm.response.json().session;",
+                  "pm.test('replay returns the same session, not a second one', () => {",
+                  "  pm.expect(String(s.id)).to.eql(String(pm.collectionVariables.get('session_id')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connector_id\":{{connector_id}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/sessions/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Poll until session active",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().session;",
+                  "if (s.status === 'failed') {",
+                  "  pm.test('session did not fail', () => {",
+                  "    throw new Error(s.failure_reason || 'session failed');",
+                  "  });",
+                  "} else if (s.status === 'active') {",
+                  "  pm.test('charger confirmed the transaction', () => {",
+                  "    pm.expect(s.status).to.eql('active');",
+                  "    pm.expect(s.started_at).to.be.a('string');",
+                  "  });",
+                  "} else {",
+                  "  const n = Number(pm.collectionVariables.get('active_polls') || 0) + 1;",
+                  "  pm.collectionVariables.set('active_polls', n);",
+                  "  if (n <= 20) {",
+                  "    setTimeout(function () {}, 1000);",
+                  "    pm.execution.setNextRequest('Poll until session active');",
+                  "  } else {",
+                  "    pm.test('session became active', () => {",
+                  "      throw new Error('timed out while session was ' + s.status);",
+                  "    });",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Poll until meter values arrive",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().session;",
+                  "if (s.status === 'active' && s.energy_wh > 0) {",
+                  "  pm.test('energy and live cost are growing', () => {",
+                  "    pm.expect(s.energy_wh).to.be.greaterThan(0);",
+                  "    pm.expect(s.current_cost_paise).to.be.greaterThan(0);",
+                  "  });",
+                  "  pm.collectionVariables.set('live_energy_wh', s.energy_wh);",
+                  "  pm.collectionVariables.set('live_cost_paise', s.current_cost_paise);",
+                  "} else if (s.status === 'active') {",
+                  "  const n = Number(pm.collectionVariables.get('energy_polls') || 0) + 1;",
+                  "  pm.collectionVariables.set('energy_polls', n);",
+                  "  if (n <= 20) {",
+                  "    setTimeout(function () {}, 1000);",
+                  "    pm.execution.setNextRequest('Poll until meter values arrive');",
+                  "  } else {",
+                  "    pm.test('meter values arrived', () => {",
+                  "      throw new Error('no meter values after 20 attempts');",
+                  "    });",
+                  "  }",
+                  "} else {",
+                  "  pm.test('session is still active while reading live data', () => {",
+                  "    throw new Error('session ended early with status ' + s.status);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Read live session again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().session;",
+                  "pm.test('meter keeps moving while charging', () => {",
+                  "  pm.expect(s.status).to.eql('active');",
+                  "  pm.expect(s.energy_wh).to.be.at.least(Number(pm.collectionVariables.get('live_energy_wh')));",
+                  "  pm.expect(s.current_cost_paise).to.be.at.least(Number(pm.collectionVariables.get('live_cost_paise')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Second user cannot use the busy connector",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('busy connector is rejected with 409', () => pm.response.to.have.status(409));",
+                  "const e = pm.response.json().error;",
+                  "pm.test('error code says the connector is in use', () => {",
+                  "pm.expect(['CONNECTOR_BUSY', 'CONNECTOR_UNAVAILABLE']).to.include(e.code);",
+                  "  pm.expect(e.request_id).to.be.a('string').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "busy-{{$timestamp}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connector_id\":{{connector_id}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/sessions/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Stop charging session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('stop accepted with 202', () => pm.response.to.have.status(202));",
+                  "const s = pm.response.json().session;",
+                  "pm.test('session is stopping', () => pm.expect(['stopping', 'completed']).to.include(s.status));",
+                  "pm.collectionVariables.set('stop_polls', 0);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}/stop"
+          },
+          "response": []
+        },
+        {
+          "name": "Poll until session completed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().session;",
+                  "if (s.status === 'completed') {",
+                  "  pm.test('session completed with a billable amount', () => {",
+                  "    pm.expect(s.energy_wh).to.be.greaterThan(0);",
+                  "    pm.expect(s.amount_paise).to.be.greaterThan(0);",
+                  "    pm.expect(s.stop_reason).to.be.a('string').that.is.not.empty;",
+                  "  });",
+                  "  pm.collectionVariables.set('final_energy_wh', s.energy_wh);",
+                  "  pm.collectionVariables.set('final_amount_paise', s.amount_paise);",
+                  "} else if (s.status === 'failed') {",
+                  "  pm.test('session did not fail while stopping', () => {",
+                  "    throw new Error(s.failure_reason || 'session failed while stopping');",
+                  "  });",
+                  "} else {",
+                  "  const n = Number(pm.collectionVariables.get('stop_polls') || 0) + 1;",
+                  "  pm.collectionVariables.set('stop_polls', n);",
+                  "  if (n <= 20) {",
+                  "    setTimeout(function () {}, 1000);",
+                  "    pm.execution.setNextRequest('Poll until session completed');",
+                  "  } else {",
+                  "    pm.test('session completed', () => {",
+                  "      throw new Error('timed out while session was ' + s.status);",
+                  "    });",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get final invoice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const inv = pm.response.json().invoice;",
+                  "pm.test('invoice belongs to the completed session', () => {",
+                  "  pm.expect(String(inv.session_id)).to.eql(String(pm.collectionVariables.get('session_id')));",
+                  "  pm.expect(inv.invoice_number).to.match(/^EV-\\d{4}-\\d{6}$/);",
+                  "});",
+                  "pm.test('totals add up', () => {",
+                  "  pm.expect(inv.subtotal_paise + inv.tax_paise).to.eql(inv.total_paise);",
+                  "  const lineSum = inv.line_items.reduce((sum, l) => sum + l.amount_paise, 0);",
+                  "  pm.expect(lineSum).to.eql(inv.total_paise);",
+                  "  pm.expect(inv.total_paise).to.be.greaterThan(0);",
+                  "});",
+                  "pm.test('captured amount matches the session bill', () => {",
+                  "  pm.expect(inv.total_paise).to.eql(Number(pm.collectionVariables.get('final_amount_paise')));",
+                  "});",
+                  "pm.collectionVariables.set('invoice_number', inv.invoice_number);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}/invoice"
+          },
+          "response": []
+        },
+        {
+          "name": "List my sessions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().sessions;",
+                  "pm.test('history contains the session just completed', () => {",
+                  "  pm.expect(list).to.be.an('array').that.is.not.empty;",
+                  "  const hit = list.find(s => String(s.id) === String(pm.collectionVariables.get('session_id')));",
+                  "  pm.expect(hit).to.be.an('object');",
+                  "  pm.expect(hit.status).to.eql('completed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions?limit=10"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 \u00b7 Negative & edge cases",
+      "item": [
+        {
+          "name": "Start without Idempotency-Key (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected with 400', () => pm.response.to.have.status(400));",
+                  "pm.test('error explains the missing header', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('IDEMPOTENCY_KEY_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connector_id\":{{connector_id}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/sessions/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Start on offline connector (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('offline charger is rejected with 409', () => pm.response.to.have.status(409));",
+                  "pm.test('error code is CONNECTOR_UNAVAILABLE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CONNECTOR_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "offline-{{$timestamp}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connector_id\":{{offline_connector_id}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/sessions/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Start with invalid body (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected with 400', () => pm.response.to.have.status(400));",
+                  "pm.test('error code is INVALID_REQUEST', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "bad-body-{{$timestamp}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/sessions/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Start on connector that does not exist (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejected with 404', () => pm.response.to.have.status(404));",
+                  "pm.test('error code is NOT_FOUND', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "missing-connector-{{$timestamp}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connector_id\":999999}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/sessions/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Stop the same session twice (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('duplicate stop is rejected with 409', () => pm.response.to.have.status(409));",
+                  "pm.test('error code is INVALID_STATE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_STATE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}/stop"
+          },
+          "response": []
+        },
+        {
+          "name": "Second user cannot read my session (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('owner-scoped lookup hides other users\\' sessions', () => {",
+                  "  pm.expect(pm.response.code).to.eql(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Second user cannot read my invoice (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('owner-scoped invoice lookup returns 404', () => {",
+                  "  pm.expect(pm.response.code).to.eql(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/sessions/{{session_id}}/invoice"
+          },
+          "response": []
+        },
+        {
+          "name": "Protected route without token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('missing bearer token is rejected with 401', () => pm.response.to.have.status(401));",
+                  "pm.test('error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/me"
+          },
+          "response": []
+        },
+        {
+          "name": "Log in with wrong password (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('wrong password is rejected with 401', () => pm.response.to.have.status(401));",
+                  "pm.test('error code is INVALID_CREDENTIALS', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_CREDENTIALS');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{primary_email}}\",\"password\":\"definitely-wrong\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          },
+          "response": []
+        },
+        {
+          "name": "Search with invalid coordinates (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('invalid latitude is rejected with 400', () => pm.response.to.have.status(400));",
+                  "pm.test('error code is INVALID_REQUEST', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/stations?lat=999&lng=77.21"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -285,3 +285,46 @@ func (r *Repository) Fail(ctx context.Context, id int64, reason string) error {
 	}
 	return nil
 }
+
+// ListStuckStarts returns sessions that have been waiting for the charger to
+// confirm StartTransaction for too long.
+func (r *Repository) ListStuckStarts(ctx context.Context, olderThan time.Time) ([]int64, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id FROM sessions
+		WHERE status IN ($1, $2) AND created_at < $3
+		ORDER BY id
+		LIMIT 200`, StatusPending, StatusStarting, olderThan)
+	if err != nil {
+		return nil, fmt.Errorf("list stuck starts: %w", err)
+	}
+	defer rows.Close()
+	return scanIDs(rows)
+}
+
+// ListSilentSessions returns live sessions with no meter value for too long.
+func (r *Repository) ListSilentSessions(ctx context.Context, silentBefore time.Time) ([]int64, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT s.id FROM sessions s
+		WHERE s.status IN ($1, $2)
+		  AND COALESCE((SELECT max(recorded_at) FROM meter_values m WHERE m.session_id = s.id),
+		               s.started_at, s.created_at) < $3
+		ORDER BY s.id
+		LIMIT 200`, StatusActive, StatusStopping, silentBefore)
+	if err != nil {
+		return nil, fmt.Errorf("list silent sessions: %w", err)
+	}
+	defer rows.Close()
+	return scanIDs(rows)
+}
+
+func scanIDs(rows pgx.Rows) ([]int64, error) {
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}

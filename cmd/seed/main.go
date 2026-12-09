@@ -121,7 +121,7 @@ func run() error {
 				var chargerID int64
 				if err := tx.QueryRow(ctx, `
 					INSERT INTO chargers (station_id, provider_id, external_id, max_power_kw, status, last_heartbeat_at)
-					VALUES ($1, $2, $3, $4, 'online', now())
+					VALUES ($1, $2, $3, $4, 'offline', NULL)
 					ON CONFLICT (provider_id, external_id) DO UPDATE SET
 					    station_id = EXCLUDED.station_id,
 					    max_power_kw = EXCLUDED.max_power_kw,
@@ -139,7 +139,7 @@ func run() error {
 					}
 					if _, err := tx.Exec(ctx, `
 						INSERT INTO connectors (charger_id, connector_number, connector_type, power_kw, vehicle_class, status, last_status_at)
-						VALUES ($1, $2, $3, $4, $5, 'available', now())
+						VALUES ($1, $2, $3, $4, $5, 'unavailable', NULL)
 						ON CONFLICT (charger_id, connector_number) DO UPDATE SET
 						    connector_type = EXCLUDED.connector_type,
 						    power_kw = EXCLUDED.power_kw,

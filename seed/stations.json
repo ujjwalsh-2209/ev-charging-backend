@@ -27,7 +27,8 @@
           "external_id": "DEL-CP-002",
           "max_power_kw": 7.4,
           "connectors": [
-            { "number": 1, "type": "TYPE2", "power_kw": 7.4, "vehicle_class": "car" }
+            { "number": 1, "type": "TYPE2", "power_kw": 7.4, "vehicle_class": "car" },
+            { "number": 2, "type": "CCS2", "power_kw": 22, "vehicle_class": "car" }
           ]
         }
       ]
