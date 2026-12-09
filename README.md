@@ -530,4 +530,4 @@ The image is a multi-stage build ending in distroless, running as a non-root use
 
 ## About
 
-Built by [@ujjwalsh-2209](https://github.com/ujjwalsh-2209) as a learning project to go deeper on backend engineering in Go: concurrency, transactions and protocols. I use AI tools as a tutor and code reviewer while building, and I write and test the code myself.
+Built by [@ujjwalsh-2209](https://github.com/ujjwalsh-2209) as a learning project to go deeper on backend engineering in Go: concurrency, transactions and protocols.
