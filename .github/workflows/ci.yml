@@ -57,3 +57,6 @@ jobs:
 
       - name: Unit and integration tests
         run: go test -race -tags integration -p 1 ./...
+
+      - name: Lint OpenAPI description
+        run: npx --yes @redocly/cli lint api/openapi.yaml

@@ -5,7 +5,7 @@ DB_URL=postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?ssl
 TEST_DB_URL=postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/evtest?sslmode=disable
 SIM_SPEED ?= 20
 
-.PHONY: up down run worker seed sim test test-race test-integration vet fmt migrate-up migrate-down psql postman docker-build docker-up docker-down
+.PHONY: up down run worker seed sim test test-race test-integration vet fmt migrate-up migrate-down psql postman openapi-lint docker-build docker-up docker-down
 
 up:
 	docker compose up -d
@@ -42,6 +42,9 @@ test-integration:
 
 vet:
 	go vet ./...
+
+openapi-lint:
+	npx --yes @redocly/cli lint api/openapi.yaml
 
 fmt:
 	gofmt -w ./cmd ./internal

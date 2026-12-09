@@ -275,7 +275,7 @@ curl -s 'localhost:8080/api/v1/wallet/transactions?limit=20' \
 make postman          # runs the collection with Newman
 ```
 
-Current verified result: **48 requests, 97 assertions, 0 failures**. See [`postman/README.md`](postman/README.md) for the step-by-step walkthrough, expected responses and troubleshooting.
+Latest full Docker-stack run: **51 executed requests, 100 assertions, 0 failures** (48 defined requests plus polling retries). See [`postman/README.md`](postman/README.md) for the step-by-step walkthrough, expected responses and troubleshooting.
 
 ### Configuration
 
@@ -313,6 +313,7 @@ Settings come from environment variables (loaded from `.env` in development). Ne
 | `make postman` | Run the Postman collection with Newman (API + simulator must be running) |
 | `make test` / `make test-race` | Unit tests, with or without the race detector |
 | `make test-integration` | Create `evtest`, migrate it, and run Postgres integration tests |
+| `make openapi-lint` | Validate the OpenAPI description with Redocly |
 | `make migrate-up` / `make migrate-down` | Apply all migrations or roll back the last one |
 | `make psql` | Open a `psql` shell in the database container |
 | `make docker-up` / `make docker-down` | Run the full stack in Docker |
@@ -480,7 +481,7 @@ Integration tests use a real Postgres and cover the money paths that matter:
 - invoice totals equal captures
 - ledger integrity after every run
 
-CI runs `gofmt`, `go vet`, `go build`, and `go test -race -tags integration -p 1 ./...` against Postgres and Redis services. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI runs `gofmt`, `go vet`, `go build`, `go test -race -tags integration -p 1 ./...` against Postgres and Redis services, and `make openapi-lint`. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## Docker
 

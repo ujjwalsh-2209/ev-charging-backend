@@ -153,8 +153,14 @@ func (s *Server) Run(ctx context.Context) error {
 	case <-ctx.Done():
 		slog.Info("stopping ocpp gateway")
 		close(s.logDone)
-		s.cs.Stop()
-		<-startDone
+		// The library's Stop waits for WebSocket handlers. Do not let a stuck
+		// handler consume the whole process shutdown budget.
+		go s.cs.Stop()
+		select {
+		case <-startDone:
+		case <-time.After(5 * time.Second):
+			slog.Warn("ocpp gateway stop timed out")
+		}
 	case <-startDone:
 		close(s.logDone)
 	}

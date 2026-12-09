@@ -181,6 +181,19 @@ func run() error {
 	if err := srv.Shutdown(shutdownCtx); err != nil && runErr == nil {
 		runErr = err
 	}
-	wg.Wait()
+
+	// A dependency must not be able to hold process shutdown open forever. In
+	// particular, the OCPP library's Stop waits for WebSocket handlers, so bound
+	// the final wait by the same deadline as the HTTP server.
+	waitDone := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(waitDone)
+	}()
+	select {
+	case <-waitDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("shutdown deadline reached while waiting for background tasks")
+	}
 	return runErr
 }

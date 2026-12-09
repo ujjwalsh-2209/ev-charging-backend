@@ -5,7 +5,7 @@ This folder contains a ready-to-run Postman collection and environment covering 
 Verified with Newman against local Docker Postgres + Redis and the OCPP simulator:
 
 ```text
-requests 48 · assertions 97 · failures 0
+requests 51 executed · assertions 100 · failures 0
 ```
 
 Assertion counts vary slightly on reruns because the collection polls asynchronous state (session becomes active, meter values arrive). Every request has tests; none may fail.
@@ -82,7 +82,7 @@ curl -s localhost:8080/ready
 curl -s localhost:8080/metrics | grep -E '^http_requests_total|^ledger_mismatch_total'
 ```
 
-Without Redis, `/ready` reports `redis":"disabled"` and the API still works: rate limits use the in-memory fallback and SSE uses the in-process hub.
+Without Redis, `/ready` reports `redis: "not_configured"` and the API still works: rate limits use the in-memory fallback and SSE uses the in-process hub. If Redis is configured but stopped, `/ready` returns `503` while direct API requests continue with those fallbacks.
 
 ---
 

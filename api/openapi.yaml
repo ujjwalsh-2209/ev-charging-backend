@@ -12,16 +12,25 @@ servers:
     description: Local development
 tags:
   - name: Health
+    description: Liveness, dependency readiness and Prometheus metrics.
   - name: Auth
+    description: Driver signup, login and the current-user profile.
   - name: Stations
+    description: Station discovery and live charger/connector state.
   - name: Sessions
+    description: Charging lifecycle, live updates, history and invoices.
   - name: Wallet
+    description: Balance, append-only ledger and wallet top-up orders.
   - name: Payments
+    description: Signed payment-gateway webhooks.
   - name: Development
+    description: Local mock-gateway helpers, unavailable in production.
 
 paths:
   /health:
     get:
+      operationId: healthCheck
+      security: []
       tags: [Health]
       summary: Liveness check
       responses:
@@ -35,6 +44,8 @@ paths:
                   status: { type: string, example: ok }
   /ready:
     get:
+      operationId: readinessCheck
+      security: []
       tags: [Health]
       summary: Readiness check
       responses:
@@ -53,6 +64,8 @@ paths:
           description: A dependency is down.
   /metrics:
     get:
+      operationId: getMetrics
+      security: []
       tags: [Health]
       summary: Prometheus metrics
       responses:
@@ -64,6 +77,8 @@ paths:
 
   /api/v1/auth/signup:
     post:
+      operationId: signUp
+      security: []
       tags: [Auth]
       summary: Create a driver account
       requestBody:
@@ -88,6 +103,8 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /api/v1/auth/login:
     post:
+      operationId: logIn
+      security: []
       tags: [Auth]
       summary: Sign in and receive a JWT
       requestBody:
@@ -110,6 +127,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /api/v1/me:
     get:
+      operationId: getCurrentUser
       tags: [Auth]
       summary: Current user
       security: [{ bearerAuth: [] }]
@@ -126,6 +144,8 @@ paths:
 
   /api/v1/stations:
     get:
+      operationId: searchStations
+      security: []
       tags: [Stations]
       summary: Search stations by location
       parameters:
@@ -149,6 +169,8 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
   /api/v1/stations/{id}:
     get:
+      operationId: getStation
+      security: []
       tags: [Stations]
       summary: Station detail with chargers and connectors
       parameters:
@@ -165,6 +187,8 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/chargers/{id}:
     get:
+      operationId: getCharger
+      security: []
       tags: [Stations]
       summary: Charger detail with live connector state
       parameters:
@@ -182,6 +206,7 @@ paths:
 
   /api/v1/sessions/start:
     post:
+      operationId: startSession
       tags: [Sessions]
       summary: Start a charging session
       description: |
@@ -233,6 +258,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
   /api/v1/sessions:
     get:
+      operationId: listSessions
       tags: [Sessions]
       summary: List my sessions
       security: [{ bearerAuth: [] }]
@@ -252,6 +278,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /api/v1/sessions/{id}:
     get:
+      operationId: getSession
       tags: [Sessions]
       summary: Get one of my sessions
       security: [{ bearerAuth: [] }]
@@ -269,6 +296,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/sessions/{id}/stop:
     post:
+      operationId: stopSession
       tags: [Sessions]
       summary: Ask the charger to stop a session
       description: Returns 202. The invoice is produced when the charger sends StopTransaction.
@@ -297,6 +325,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
   /api/v1/sessions/{id}/invoice:
     get:
+      operationId: getSessionInvoice
       tags: [Sessions]
       summary: Get the invoice for a completed session
       security: [{ bearerAuth: [] }]
@@ -314,6 +343,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/sessions/{id}/stream:
     get:
+      operationId: streamSession
       tags: [Sessions]
       summary: Live session updates (SSE)
       description: |
@@ -333,6 +363,7 @@ paths:
 
   /api/v1/wallet:
     get:
+      operationId: getWallet
       tags: [Wallet]
       summary: Wallet balance
       security: [{ bearerAuth: [] }]
@@ -348,6 +379,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /api/v1/wallet/transactions:
     get:
+      operationId: listWalletTransactions
       tags: [Wallet]
       summary: Ledger entries, newest first
       security: [{ bearerAuth: [] }]
@@ -368,6 +400,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /api/v1/wallet/topup:
     post:
+      operationId: topUpWallet
       tags: [Wallet]
       summary: Create a mock UPI top-up order
       security: [{ bearerAuth: [] }]
@@ -410,6 +443,8 @@ paths:
 
   /api/v1/payments/webhook:
     post:
+      operationId: receivePaymentWebhook
+      security: []
       tags: [Payments]
       summary: Gateway webhook (signed, no JWT)
       description: |
@@ -450,6 +485,8 @@ paths:
 
   /api/v1/dev/payments/{order_id}/pay:
     post:
+      operationId: payMockOrder
+      security: []
       tags: [Development]
       summary: Complete a mock order (development only)
       description: Registered only when `APP_ENV=development`. Plays the part of the user paying on the gateway's checkout page.

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -46,6 +47,10 @@ func (h *RedisHub) Publish(sessionID int64, data any) {
 func (h *RedisHub) Run(ctx context.Context) {
 	pubsub := h.rdb.PSubscribe(ctx, sessionChannelPrefix+"*")
 	defer pubsub.Close()
+	// A pending receive can outlive context cancellation while the connection
+	// is healthy. Closing the subscription reliably wakes it up on shutdown.
+	stopClose := context.AfterFunc(ctx, func() { _ = pubsub.Close() })
+	defer stopClose()
 
 	for {
 		msg, err := pubsub.ReceiveMessage(ctx)
@@ -54,6 +59,13 @@ func (h *RedisHub) Run(ctx context.Context) {
 				return
 			}
 			slog.Warn("redis subscription error", "error", err)
+			// ReceiveMessage can return immediately while Redis is down. Back off
+			// instead of turning an outage into a hot error-logging loop.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second):
+			}
 			continue
 		}
 		id, ok := strings.CutPrefix(msg.Channel, sessionChannelPrefix)

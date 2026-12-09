@@ -16,8 +16,10 @@ moving part. Charger traffic itself is stateful and lives in the API process.
   logs and permits the request instead of returning `500`.
 - SSE uses `MemoryHub` for a single instance. With Redis, `RedisHub` publishes
   to `sessions:<id>` and each instance forwards updates to its own clients.
-- `/ready` reports `redis: up`, `redis: down` or `redis: disabled`, but Redis
-  being down does not fail readiness of the core API; the database does.
+- `/ready` reports `redis: up`, `redis: down` or `redis: not_configured`. When
+  Redis is configured but unreachable, readiness returns `503` so the instance
+  can be removed from a load balancer; the process itself keeps serving direct
+  requests with the local rate-limit and SSE fallbacks.
 
 ## Consequences
 

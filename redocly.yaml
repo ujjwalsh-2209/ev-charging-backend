@@ -1,0 +1,10 @@
+extends:
+  - recommended
+
+rules:
+  # This repository intentionally documents a local development server and has
+  # no declared software license. 4xx responses are documented where clients
+  # can cause them; liveness/metrics endpoints do not need artificial ones.
+  info-license: off
+  no-server-example.com: off
+  operation-4xx-response: off
