@@ -29,6 +29,13 @@ type loginRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
+type profileRequest struct {
+	Name    *string `json:"name"`
+	Phone   *string `json:"phone"`
+	State   *string `json:"state"`
+	Pincode *string `json:"pincode"`
+}
+
 func (h *Handler) Signup(c *gin.Context) {
 	var req signupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -80,6 +87,32 @@ func (h *Handler) Me(c *gin.Context) {
 		}
 		slog.Error("get user failed", "error", err, "request_id", c.GetString("request_id"))
 		httpx.Error(c, http.StatusInternalServerError, "INTERNAL", "something went wrong")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"user": user})
+}
+
+func (h *Handler) UpdateProfile(c *gin.Context) {
+	var req profileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body")
+		return
+	}
+	user, err := h.svc.UpdateProfile(c.Request.Context(), UserID(c), ProfileInput{
+		Name: req.Name, Phone: req.Phone, State: req.State, Pincode: req.Pincode,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidProfile):
+			httpx.Error(c, http.StatusBadRequest, "INVALID_PROFILE", err.Error())
+		case errors.Is(err, ErrPhoneTaken):
+			httpx.Error(c, http.StatusConflict, "PHONE_TAKEN", "phone already registered")
+		case errors.Is(err, ErrNotFound):
+			httpx.Error(c, http.StatusNotFound, "NOT_FOUND", "user not found")
+		default:
+			slog.Error("update profile failed", "error", err, "request_id", c.GetString("request_id"))
+			httpx.Error(c, http.StatusInternalServerError, "INTERNAL", "something went wrong")
+		}
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"user": user})

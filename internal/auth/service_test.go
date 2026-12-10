@@ -50,6 +50,26 @@ func (m *memUserStore) GetByID(_ context.Context, id int64) (*User, error) {
 	return nil, ErrNotFound
 }
 
+func (m *memUserStore) UpdateProfile(_ context.Context, id int64, in ProfileInput) (*User, error) {
+	u, err := m.GetByID(context.Background(), id)
+	if err != nil {
+		return nil, err
+	}
+	if in.Name != nil {
+		u.Name = *in.Name
+	}
+	if in.Phone != nil {
+		u.Phone = in.Phone
+	}
+	if in.State != nil {
+		u.State = in.State
+	}
+	if in.Pincode != nil {
+		u.Pincode = in.Pincode
+	}
+	return u, nil
+}
+
 func TestServiceSignupAndLogin(t *testing.T) {
 	store := newMemUserStore()
 	tokens := NewTokenManager("unit-test-secret", time.Hour)
@@ -100,5 +120,31 @@ func TestServiceSignupAndLogin(t *testing.T) {
 				t.Fatalf("expected ErrInvalidCredentials, got %v", err)
 			}
 		})
+	}
+}
+
+func TestServiceUpdateIndianProfile(t *testing.T) {
+	store := newMemUserStore()
+	svc := NewService(store, NewTokenManager("unit-test-secret", time.Hour))
+	u, err := svc.Signup(context.Background(), SignupInput{Name: "Asha Rao", Email: "asha@example.com", Password: "Password!1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone, state, pincode := "+91 98765 43210", " maharashtra ", "411001"
+	u, err = svc.UpdateProfile(context.Background(), u.ID, ProfileInput{Phone: &phone, State: &state, Pincode: &pincode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Phone == nil || *u.Phone != "+919876543210" || u.State == nil || *u.State != "Maharashtra" || u.Pincode == nil || *u.Pincode != "411001" {
+		t.Fatalf("unexpected normalized profile: %+v", u)
+	}
+
+	badPhone := "12345"
+	if _, err := svc.UpdateProfile(context.Background(), u.ID, ProfileInput{Phone: &badPhone}); !errors.Is(err, ErrInvalidProfile) {
+		t.Fatalf("expected invalid phone error, got %v", err)
+	}
+	badState := "California"
+	if _, err := svc.UpdateProfile(context.Background(), u.ID, ProfileInput{State: &badState}); !errors.Is(err, ErrInvalidProfile) {
+		t.Fatalf("expected invalid state error, got %v", err)
 	}
 }

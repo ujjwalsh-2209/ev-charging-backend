@@ -76,6 +76,7 @@ func NewRouter(d Deps) *gin.Engine {
 	protected.Use(httpx.RateLimit(d.Redis, 120, time.Minute, httpx.LimitByUser))
 
 	protected.GET("/me", authHandler.Me)
+	protected.PATCH("/me", authHandler.UpdateProfile)
 
 	protected.POST("/sessions/start", d.Sessions.Start)
 	protected.POST("/sessions/:id/stop", d.Sessions.Stop)
