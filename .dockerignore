@@ -1,10 +1,17 @@
 .git
 .gitignore
 .env
+.env.*
+!.env.example
+.local
 *.md
 postman
 deployments
 docker-compose*.yml
 Dockerfile
 bin
+dist
 tmp
+*.log
+*.test
+coverage.out

@@ -1,6 +1,21 @@
+# Local secrets and configuration
 .env
+.env.*
+!.env.example
+
+# Local-only notes, social images, and other files that must not be published
+.local/
+
+# Build and test artifacts
 bin/
+dist/
+tmp/
 *.log
 *.test
+*.prof
 coverage.out
+coverage.html
 
+# Editor and OS noise
+.DS_Store
+*.swp
